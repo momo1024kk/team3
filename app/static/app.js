@@ -224,10 +224,11 @@ async function addShape(name, x, y) {
 
   // name の "item" は「スライドに置いた部品」の目印（図形もテキストも付ける）
   const group = new Konva.Group({ x: x, y: y, draggable: true, name: "item " + name });
-  // 用意してある図形は、背景を透明にして表示する（白い四角で下の図形が隠れないように）
-  group.add(new Konva.Image({
-    image: makeBackgroundTransparent(img), width: SHAPE_SIZE, height: SHAPE_SIZE,
-  }));
+  // 表示には元の画像をそのまま使う（班の決まり：画像は元の見た目のまま表示する）。
+  // 背景を透明にしたいときは、使う人がツールバーの「背景を透明に」を選ぶ
+  const picture = new Konva.Image({ image: img, width: SHAPE_SIZE, height: SHAPE_SIZE });
+  group.add(picture);
+  originalImages.set(picture, img);  // 「背景を透明に」を外したときに戻せるよう、元の画像を覚えておく
   group.add(makeMarkers(result));
 
   // 後でスナップに使うので、特徴点のデータをグループに覚えさせておく
@@ -431,19 +432,22 @@ fontSizeInput.addEventListener("input", () => {
 // ==============================
 
 // ---- 「背景を透明に」のチェック ----
-// 追加した画像を選んでいるときだけ使える。チェックを入れると背景を透明にし、外すと元の画像に戻す
+// 画像（用意してある図形・追加した画像）を選んでいるときだけ使える。
+// 画像は元の見た目のまま表示するのが基本で、これはあくまで追加の機能。チェックを入れると背景を透明にし、外すと元の画像に戻す
 const imageTools = document.getElementById("image-tools");
 const transparentBackgroundInput = document.getElementById("transparent-background");
 
-// 追加した画像の元の画像。「背景を透明に」を外したときに戻すため、画像の部品（Konva.Image）ごとに覚えておく
+// 画像の部品（Konva.Image）ごとの元の画像。「背景を透明に」を外したときに戻すために覚えておく。
+// ここに入っている部品が「背景を透明に」を使える画像（用意してある図形と、追加した画像）
 const originalImages = new WeakMap();
 
-// 今選んでいる、追加した画像の部品（Konva.Image）。追加した画像を選んでいないときは null。
-// 図形として置いた画像はグループ（画像＋特徴点の印）なので、その中の画像を返す
+// 今選んでいる画像の部品（Konva.Image）。画像を選んでいないとき（テキストなど）は null。
+// 特徴点のある画像はグループ（画像＋特徴点の印）なので、その中の画像を返す
 function selectedPicture() {
   const node = transformer.nodes()[0];
-  if (!node || !node.hasName("image")) return null;
-  return node instanceof Konva.Group ? node.findOne("Image") : node;
+  if (!node) return null;
+  const picture = node instanceof Konva.Group ? node.findOne("Image") : node;
+  return picture && originalImages.has(picture) ? picture : null;
 }
 
 // チェックの表示を、選んでいる画像に合わせる
@@ -509,9 +513,8 @@ function drawOnWhite(img, maxSize) {
 }
 
 // ---- 背景を透明にした画像を作る ----
-// 用意してある図形は、いつもこの関数で背景を透明にして表示する（白い四角で下の図形が隠れないように）。
-// 追加した画像は、最初は追加したままの見た目で表示し、使う人が「背景を透明に」を選んだときだけこの関数を使う。
-// （写真などは、背景が勝手に消えると困るため）
+// 画像は、用意してある図形も追加した画像も、元の見た目のまま表示するのが基本。
+// 使う人が「背景を透明に」を選んだときだけ、この関数で背景を透明にした画像を作る
 //
 // やり方：画像の端（四辺）で一番多い色を「背景の色」とみなし、
 // 端からつながっている、その色に近いピクセルだけを透明にする。
@@ -818,7 +821,7 @@ function setSelection(nodes) {
   transformer.moveToTop();
   selectionVersion++;
   updateTextTools();   // テキストを選んだら、文字の設定欄を使えるようにする
-  updateImageTools();  // 追加した画像を選んだら、「背景を透明に」を使えるようにする
+  updateImageTools();  // 画像を選んだら、「背景を透明に」を使えるようにする
 }
 
 function select(node) {
