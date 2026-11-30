@@ -462,8 +462,20 @@ transparentBackgroundInput.addEventListener("change", () => {
   if (!picture) return;
   const original = originalImages.get(picture);
   const transparent = transparentBackgroundInput.checked;
-  picture.image(transparent ? makeBackgroundTransparent(original) : original);
-  picture.setAttr("transparentBackground", transparent);  // 選び直したときに、チェックの状態を戻せるように
+  if (!transparent) {
+    picture.image(original);
+    picture.setAttr("transparentBackground", false);
+    return;
+  }
+  const cleared = makeBackgroundTransparent(original);
+  if (!cleared) {
+    // 消せる背景がないときは、画像はそのままにして、チェックも外しておく
+    transparentBackgroundInput.checked = false;
+    notify("背景が見つかりませんでした（画像の四隅の色がそろっていないか、すでに透明です）");
+    return;
+  }
+  picture.image(cleared);
+  picture.setAttr("transparentBackground", true);  // 選び直したときに、チェックの状態を戻せるように
 });
 
 // 置くときの最大の大きさ（スライドの座標）。大きい画像は、この中に収まるように縮めて置く
@@ -516,7 +528,7 @@ function drawOnWhite(img, maxSize) {
 // 画像は、用意してある図形も追加した画像も、元の見た目のまま表示するのが基本。
 // 使う人が「背景を透明に」を選んだときだけ、この関数で背景を透明にした画像を作る
 //
-// やり方：画像の端（四辺）で一番多い色を「背景の色」とみなし、
+// やり方：画像の四隅の色がそろっていれば、それを「背景の色」とみなし、
 // 端からつながっている、その色に近いピクセルだけを透明にする。
 // 背景が白い画像なら白、黒い画像なら黒が消える。図形に囲まれた内側には届かないので、図形の中の同じ色は残る。
 // 大きな画像をそのまま調べると時間がかかるので、API に送るときと同じ大きさ（DETECT_MAX_SIZE）まで縮めて扱う
@@ -530,45 +542,32 @@ function makeBackgroundTransparent(img) {
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
   const background = backgroundColor(data);
-  if (background) {
-    removeBackground(data, background);
-    ctx.putImageData(data, 0, 0);
-  }
+  if (!background) return null;  // はっきりした背景がない（四隅の色がばらばら・すでに透明など）
+  removeBackground(data, background);
+  ctx.putImageData(data, 0, 0);
   return canvas;
 }
 
 // 背景の色とみなすときの、色の差の許容範囲（R・G・B それぞれ 0〜255 のうち、これ未満の差なら同じ色とみなす）
 const BACKGROUND_TOLERANCE = 15;
 
-// 画像の端（四辺）のピクセルで一番多い色を [R, G, B] で返す。端がすべて透明なら null（消す背景がない）
+// 背景の色を [R, G, B] で返す。はっきりした背景がないときは null（何も消さない）。
+// 画像の四隅の色がそろっていれば、その色を背景とみなす。
+// （四辺で一番多い色を背景にすると、絵が端まで広がっている画像で、絵の色まで消えてしまうため）
 function backgroundColor(data) {
   const { width, height } = data;
   const px = data.data;  // [R, G, B, 透明度, R, G, B, 透明度, ...] と並んでいる
-  const edge = [];
-  for (let x = 0; x < width; x++) edge.push(x, (height - 1) * width + x);
-  for (let y = 0; y < height; y++) edge.push(y * width, y * width + width - 1);
-
-  // 1. 色を大まかに分けて（R・G・B をそれぞれ 16 段階）、一番多いグループを探す。
-  //    JPEG などは同じ背景でも色が少しずつばらつくので、まずは大まかに数える
-  const groups = new Map();
-  for (const n of edge) {
-    const i = n * 4;
-    if (px[i + 3] === 0) continue;  // 透明なピクセルは数えない
-    const key = (px[i] >> 4) * 256 + (px[i + 1] >> 4) * 16 + (px[i + 2] >> 4);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(i);
-  }
-  if (groups.size === 0) return null;
-  const biggest = [...groups.values()].reduce((a, b) => (b.length > a.length ? b : a));
-
-  // 2. そのグループの中で、一番多いぴったりの色を背景の色にする
-  const counts = new Map();
-  for (const i of biggest) {
-    const key = px[i] * 65536 + px[i + 1] * 256 + px[i + 2];
-    counts.set(key, (counts.get(key) || 0) + 1);
-  }
-  const best = [...counts.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-  return [best >> 16, (best >> 8) & 255, best & 255];
+  // 四隅のうち、透明でないものの色を集める（角が透明な PNG は、その角はもう背景が消えているので数えない）
+  const corners = [0, width - 1, (height - 1) * width, height * width - 1]
+    .map((n) => n * 4)
+    .filter((i) => px[i + 3] !== 0)
+    .map((i) => [px[i], px[i + 1], px[i + 2]]);
+  // 不透明な角が2つ未満なら、はっきりした背景はない（1つだけの角は、図形がはみ出している場合がある）
+  if (corners.length < 2) return null;
+  // 角の色がすべて同じ（近い）ときだけ、それを背景の色とみなす。ばらばらなら、背景がはっきりしない
+  const [first] = corners;
+  const same = corners.every((c) => c.every((v, k) => Math.abs(v - first[k]) < BACKGROUND_TOLERANCE));
+  return same ? first : null;
 }
 
 // 画像の端からつながっている、背景の色に近いピクセルだけを透明にする（data を直接書きかえる）。
