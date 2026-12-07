@@ -109,7 +109,8 @@ class Scene:
     def __init__(self, background):
         self.img = background.astype(np.float32)
         self.h, self.w = self.img.shape[0] // SCALE, self.img.shape[1] // SCALE
-        self.objects = []  # 物ごとの「見えている部分」のマスク（クリック位置を決めるのに使う）
+        self.objects = []  # 物ごとの「見えている部分」のマスク（正解のマスクを作るのに使う）
+        self.plains = []   # 物ごとの、模様やふち線のない「地」の部分（クリック位置を決めるのに使う）
         self.last = None   # 最後に足した物のマスク（模様を物の中だけに描くのに使う）
 
     def _fill(self, shapes, value=255):
@@ -143,15 +144,18 @@ class Scene:
         fill = color if isinstance(color, np.ndarray) else np.float32(color)
         self.img[inside] = fill[inside] if isinstance(color, np.ndarray) else fill
 
+        plain = m.copy()
         if outline is not None and outline_width > 0:
             k = 2 * outline_width * SCALE + 1
             inner = cv2.erode(m, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
             self.img[inside & (inner == 0)] = outline
+            plain = inner
 
         # 前の物と重なったところは、前の物からは見えなくなる
-        for prev in self.objects:
+        for prev in self.objects + self.plains:
             prev[inside] = 0
         self.objects.append(m.copy())
+        self.plains.append(plain)
         self.last = m
 
     def detail(self, shapes, color, thickness=-1):
@@ -164,6 +168,8 @@ class Scene:
             else:
                 cv2.polylines(layer, pts, False, 255, thickness * SCALE)
         self.img[(layer > 0) & (self.last > 0)] = color
+        # 模様の上はクリック位置にしない（SAM が模様だけを切り抜いてしまうため）
+        self.plains[-1][layer > 0] = 0
 
     def finish(self, rng, noise=0, blur=0, light=None):
         """元の大きさに縮めて (画像, 正解のマスク, クリック位置) を返す。
@@ -186,13 +192,15 @@ class Scene:
 
         gt = np.zeros((self.h, self.w), np.uint8)
         points = []
-        for m in self.objects:
+        for m, plain in zip(self.objects, self.plains):
             m = cv2.resize(m, small, interpolation=cv2.INTER_AREA)
             m = np.where(m >= 128, 255, 0).astype(np.uint8)
             gt |= m
-            if m.any():
-                # ふちから一番遠い点（物のいちばん内側）をクリック位置にする
-                dist = cv2.distanceTransform(m, cv2.DIST_L2, 5)
+            plain = cv2.resize(plain, small, interpolation=cv2.INTER_AREA)
+            plain = np.where(plain >= 255, 255, 0).astype(np.uint8)
+            if plain.any():
+                # 地の部分の中で、模様やふちから一番遠い点をクリック位置にする
+                dist = cv2.distanceTransform(plain, cv2.DIST_L2, 5)
                 y, x = np.unravel_index(int(np.argmax(dist)), dist.shape)
                 points.append([int(x), int(y)])
         return img, gt, points
