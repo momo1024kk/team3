@@ -455,7 +455,7 @@ def _white_desk(w, h, rng):
     return bg_paper(w, h, (243, 244, 245), rng, strength=5)
 
 
-def object_gen01(rng):
+def object_gen_01(rng):
     """青いマグカップ：持ち手の輪（穴）・筒の陰影・やわらかい影"""
     w, h = 1000, 750
     s = Scene(_white_desk(w, h, rng))
@@ -466,7 +466,7 @@ def object_gen01(rng):
     return s.finish(rng, noise=4, light=(1.04, 0.9))
 
 
-def object_gen02(rng):
+def object_gen_02(rng):
     """はさみ：2つの持ち手の輪（穴）・細い刃・持ち手と刃で色が違う"""
     w, h = 1000, 750
     s = Scene(_white_desk(w, h, rng))
@@ -481,7 +481,7 @@ def object_gen02(rng):
     return s.finish(rng, noise=4, light=(1.04, 0.92))
 
 
-def object_gen03(rng):
+def object_gen_03(rng):
     """白いお椀：白い机の上の白い物（背景との違いが陰影だけ）"""
     w, h = 1000, 750
     s = Scene(_white_desk(w, h, rng))
@@ -493,7 +493,7 @@ def object_gen03(rng):
     return s.finish(rng, noise=4)
 
 
-def object_gen04(rng):
+def object_gen_04(rng):
     """鍵とコイン：2つの物・鍵の頭の穴・金属の陰影"""
     w, h = 1000, 750
     s = Scene(_white_desk(w, h, rng))
@@ -508,7 +508,7 @@ def object_gen04(rng):
     return s.finish(rng, noise=4, light=(1.03, 0.9))
 
 
-def object_gen05(rng):
+def object_gen_05(rng):
     """しま模様の筆箱：白いしまが背景と同じ色・照明のむら・濃い影"""
     w, h = 1000, 750
     s = Scene(_white_desk(w, h, rng))
@@ -533,7 +533,7 @@ def object_gen_tune(rng):
 # ---------------------------------------------------------------- 背景ありの写真（photo_gen）
 # 本物の写真がそろうまでの仮のデータ。背景はぼかし・ざらざら・明るさのむらをつけて写真らしくする。
 
-def photo_gen01(rng):
+def photo_gen_01(rng):
     """本棚の前のくまのぬいぐるみ：毛の質感・背景がごちゃごちゃ"""
     w, h = 1000, 750
     s = Scene(bg_bookshelf(w, h, rng))
@@ -547,7 +547,7 @@ def photo_gen01(rng):
     return s.finish(rng, noise=7, light=(1.05, 0.85))
 
 
-def photo_gen02(rng):
+def photo_gen_02(rng):
     """木の机の上の水のボトル：ラベルなし・すこし透けた色・光の反射"""
     w, h = 750, 1000
     s = Scene(bg_wood(w, h, rng))
@@ -561,7 +561,7 @@ def photo_gen02(rng):
     return s.finish(rng, noise=6, light=(1.08, 0.82))
 
 
-def photo_gen03(rng):
+def photo_gen_03(rng):
     """タイルの床の植木鉢：細い葉がたくさん（ふちが細かい）"""
     w, h = 750, 1000
     s = Scene(bg_tiles(w, h, rng))
@@ -576,7 +576,7 @@ def photo_gen03(rng):
     return s.finish(rng, noise=6, light=(1.05, 0.85))
 
 
-def photo_gen04(rng):
+def photo_gen_04(rng):
     """カーペットの上の本とマグカップ：2つの物・本の紙の部分"""
     w, h = 1000, 750
     s = Scene(bg_carpet(w, h, rng))
@@ -590,7 +590,7 @@ def photo_gen04(rng):
     return s.finish(rng, noise=7, light=(1.0, 0.8))
 
 
-def photo_gen05(rng):
+def photo_gen_05(rng):
     """木の机の上の段ボール箱：箱と机の色が近い・面ごとに明るさが違う"""
     w, h = 1000, 750
     s = Scene(bg_wood(w, h, rng, (80, 130, 180)))
@@ -622,12 +622,12 @@ RECIPES = [
     (illust_01, "images", ".png"), (illust_02, "images", ".png"), (illust_03, "images", ".png"),
     (illust_04, "images", ".png"), (illust_05, "images", ".jpg"), (illust_tune, "tune", ".png"),
     # 写真の代わり（本物の写真がそろうまでの仮のデータ）。写真らしく JPEG で保存する
-    (object_gen01, "images", ".jpg"), (object_gen02, "images", ".jpg"),
-    (object_gen03, "images", ".jpg"), (object_gen04, "images", ".jpg"),
-    (object_gen05, "images", ".jpg"), (object_gen_tune, "tune", ".jpg"),
-    (photo_gen01, "images", ".jpg"), (photo_gen02, "images", ".jpg"),
-    (photo_gen03, "images", ".jpg"), (photo_gen04, "images", ".jpg"),
-    (photo_gen05, "images", ".jpg"), (photo_gen_tune, "tune", ".jpg"),
+    (object_gen_01, "images", ".jpg"), (object_gen_02, "images", ".jpg"),
+    (object_gen_03, "images", ".jpg"), (object_gen_04, "images", ".jpg"),
+    (object_gen_05, "images", ".jpg"), (object_gen_tune, "tune", ".jpg"),
+    (photo_gen_01, "images", ".jpg"), (photo_gen_02, "images", ".jpg"),
+    (photo_gen_03, "images", ".jpg"), (photo_gen_04, "images", ".jpg"),
+    (photo_gen_05, "images", ".jpg"), (photo_gen_tune, "tune", ".jpg"),
 ]
 
 

@@ -50,7 +50,7 @@ python -m segment.run classic star.png # 1枚だけ
 ## 3. 保存のしかた
 
 - 保存先：`output/masks/<方法名>/<元の画像の名前（拡張子なし）>.png`
-  - 例：`eval/images/photo_cup01.jpg` を rembg で切り抜く → `output/masks/rembg/photo_cup01.png`
+  - 例：`eval/images/photo_cup_01.jpg` を rembg で切り抜く → `output/masks/rembg/photo_cup_01.png`
 - 方法名は `classic`・`rembg`・`sam2`・`sam3` の4つ
 - PNG で保存する（JPEG はふちがにじんで 0/255 でなくなるので使わない）
 - `output/` は Git に上げません（各自で作り直せるため）
@@ -76,7 +76,7 @@ python eval\make_synthetic.py
 ```
 
 - 写真を撮って集めるのは `object_`（白背景の物）と `photo_`（背景ありの写真）の12枚だけ（1人4枚ずつ）
-- 写真がそろうまでの**仮のデータ**として、`object_gen01`〜`05`・`photo_gen01`〜`05`（と調整用の `_tune`）もプログラムで作ってある。
+- 写真がそろうまでの**仮のデータ**として、`object_gen_01`〜`05`・`photo_gen_01`〜`05`（と調整用の `_tune`）もプログラムで作ってある。
   名前に `gen` が付いているものは生成した画像。本物の写真を入れたあと、生成した分を比較表から外すか、別の行で残すかは班で決める
   （生成した写真は本物より切り抜きやすいことが多いので、本物の写真と混ぜて平均しない）
 - 画像生成 AI で作った写真（名前に `ai`）もある。プログラムで作った `gen`・画像生成 AI の `ai`・撮った写真の3つは、比較表で別の行にする
@@ -91,14 +91,16 @@ python -m segment.prepare
 ```
 
 - ファイル名は**半角英数字と `_` だけ**にする（Windows の OpenCV は日本語のファイル名を読めないことがあるため）
-- 名前の頭に種類をつける：`object_`（白背景の物）・`photo_`（背景ありの写真）
-  - 例：`object_mug01.jpg`、`photo_cup01.jpg`
-- 評価用は1種類（`shape`・`illust`・`object_gen` など）につき5枚、調整用は1種類につき1枚。調整用は番号の代わりに `_tune` を付ける（例：`object_mug_tune.jpg`）
-- 撮った写真には `gen` を付けない（例：`object_mug01.jpg`）
+- 名前は **`種類_中身_番号`** の形にする。番号は2けた（`01`〜）、調整用は番号の代わりに `tune`
+  - 種類：`object`（白背景の物）・`photo`（背景ありの写真）
+  - 中身：撮った写真は写っている物（`mug`・`cup` など）、プログラムで作ったものは `gen`、画像生成 AI は `ai`
+  - 例：`object_mug_01.jpg`、`photo_cup_01.jpg`、`photo_ai_01.jpg`、調整用は `photo_cup_tune.jpg`
+  - 番号の前にも `_` を入れると、エクスプローラーで `tune` が番号のあとに並ぶ
+- 評価用は1種類（`shape`・`illust`・`object_gen` など）につき5枚、調整用は1種類につき1枚
 
 ### Git に上げてよい画像（公開リポジトリのため）
 - 自分で撮った写真・自分たちのプログラムで描いた絵・画像生成 AI で作った画像だけ。ネットから拾った画像は使わない
-- 画像生成 AI の画像は、名前に `ai` を付け（例：`photo_ai01.jpg`）、どの AI にどんなプロンプトで作ってもらったかを `eval/ai_prompts.md` に書く
+- 画像生成 AI の画像は、名前に `ai` を付け（例：`photo_ai_01.jpg`）、どの AI にどんなプロンプトで作ってもらったかを `eval/ai_prompts.md` に書く
 - **人の顔、名前・住所・学籍番号などが読める物、車のナンバーは写さない**（画像生成 AI の人は実在しないが、念のため顔が分からない構図にする）
 - 企業や商品のロゴは写さない
 
@@ -127,8 +129,8 @@ labelme eval\images --output eval\labels --labels object,hole,click --validatela
 
 ```json
 {
-  "photo_cup01.jpg": [[412, 380]],
-  "photo_two_apples.jpg": [[210, 300], [640, 310]]
+  "photo_cup_01.jpg": [[412, 380]],
+  "photo_apples_01.jpg": [[210, 300], [640, 310]]
 }
 ```
 
