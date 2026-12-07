@@ -85,6 +85,21 @@ python -m segment.prepare eval\raw eval\images
 - 企業や商品のロゴは写さない。「イラスト・ロゴ」の画像は**自分で描いたロゴ**に限る
 
 ### 正解のつけ方（labelme）
+labelme は大きい（1.2GB ほど）ので、プロジェクトの `.venv` とは別の環境に入れる（`.venv-labelme` は `.gitignore` 済み）。
+
+```
+python -m venv .venv-labelme
+.venv-labelme\Scripts\activate
+pip install labelme
+```
+
+起動するときは、次のように使うラベルを決めておく（一覧から選ぶだけになり、打ち間違いを防げる）。
+
+```
+.venv-labelme\Scripts\activate
+labelme eval\images --output eval\labels --labels object,hole,click --validatelabel exact
+```
+
 - `object`：物のふちを囲む（物が複数あるときは、1つずつ囲む）
 - `hole`：穴のふちを囲む
 - `click`：SAM でクリックする位置。物1つにつき1点、物の真ん中あたりに打つ

@@ -158,6 +158,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+.venv-labelme/
 
 # Spyder project settings
 .spyderproject
