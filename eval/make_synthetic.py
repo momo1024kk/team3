@@ -1,4 +1,4 @@
-"""評価用の「単純図形（shape_）」と「イラスト（illust_）」の画像を、プログラムで作る。
+"""評価用の画像（shape_・illust_・object_gen・photo_gen）を、プログラムで作る。
 
 画像と同時に、正解のマスク（eval/gt/）と SAM でクリックする位置（eval/points.json）も出す。
 プログラムで描くので、正解は人の手で付けるより正確で、labelme の作業がいらない。
@@ -53,6 +53,27 @@ def rect(x1, y1, x2, y2):
     return poly((x1, y1), (x2, y1), (x2, y2), (x1, y2))
 
 
+def rrect(x1, y1, x2, y2, r):
+    """角の丸い四角"""
+    t = np.linspace(0, np.pi / 2, 12)
+    corners = [(x2 - r, y2 - r, 0), (x1 + r, y2 - r, np.pi / 2),
+               (x1 + r, y1 + r, np.pi), (x2 - r, y1 + r, 3 * np.pi / 2)]
+    pts = [np.stack([cx + r * np.cos(t + a), cy + r * np.sin(t + a)], axis=1) for cx, cy, a in corners]
+    return np.concatenate(pts)
+
+
+def rotate(pts, degrees, cx, cy):
+    """形を (cx, cy) を中心に回す（時計回りが正）"""
+    a = np.deg2rad(degrees)
+    rot = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    return (pts - (cx, cy)) @ rot.T + (cx, cy)
+
+
+def ring(cx, cy, r_out, r_in, ry_out=None, ry_in=None):
+    """輪っか（持ち手など）。ほかの形と組み合わせるときに、穴がこの輪の中だけに開く"""
+    return (circle(cx, cy, r_out, ry_out), [circle(cx, cy, r_in, ry_in)])
+
+
 # ---------------------------------------------------------------- 背景
 
 def _up(img, w, h):
@@ -101,6 +122,101 @@ def bg_two_tone(w, h, top, bottom, line):
     return _up(img, w, h)
 
 
+def smooth_noise(w, h, rng, cell):
+    """ゆるやかに変わるむら（-1〜1 くらい）。cell が大きいほど大きなむらになる"""
+    n = rng.normal(0, 1, (h // cell + 2, w // cell + 2)).astype(np.float32)
+    return cv2.resize(n, (w, h), interpolation=cv2.INTER_CUBIC)
+
+
+def bg_wood(w, h, rng, color=(70, 120, 170)):
+    """木の机（木目と板の継ぎ目）"""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    grain = np.sin(2 * np.pi * (yy / 23 + 0.8 * np.sin(xx / 170) + 1.2 * smooth_noise(w, h, rng, 60)))
+    tone = 0.88 + 0.08 * grain + 0.04 * smooth_noise(w, h, rng, 8)
+    tone[(yy.astype(int) % 190) < 3] = 0.6  # 板の継ぎ目
+    return _up(np.float32(color) * tone[..., None], w, h)
+
+
+def bg_bookshelf(w, h, rng, blur=3):
+    """本棚（棚板と、いろいろな色の本の背）。少しぼかして、ピントが物に合っている感じにする"""
+    img = np.full((h, w, 3), (45, 55, 65), np.float32)  # 奥の板
+    palette = [(60, 60, 150), (140, 90, 40), (60, 120, 60), (40, 150, 200), (130, 130, 130),
+               (90, 50, 110), (180, 170, 150), (30, 40, 60)]
+    for top in range(0, h, 240):
+        img[top + 215:top + 240] = (60, 95, 130)  # 棚板
+        x = int(rng.integers(0, 20))
+        while x < w:
+            bw = int(rng.integers(22, 60))
+            bh = int(rng.integers(140, 205))
+            c = np.float32(palette[int(rng.integers(len(palette)))]) * rng.uniform(0.8, 1.15)
+            img[top + 215 - bh:top + 215, x:x + bw - 2] = c
+            x += bw
+    img = cv2.GaussianBlur(img, (0, 0), blur)
+    return _up(img, w, h)
+
+
+def bg_tiles(w, h, rng, size=125, color=(205, 210, 212)):
+    """タイルの床（目地と、タイルごとの少しの色の違い）"""
+    img = np.zeros((h, w, 3), np.float32)
+    for y in range(0, h, size):
+        for x in range(0, w, size):
+            img[y:y + size, x:x + size] = np.float32(color) * rng.uniform(0.9, 1.05)
+    yy, xx = np.mgrid[0:h, 0:w]
+    img[(yy % size < 4) | (xx % size < 4)] = (150, 150, 150)
+    img += smooth_noise(w, h, rng, 30)[..., None] * 8
+    return _up(img, w, h)
+
+
+def bg_carpet(w, h, rng, color=(120, 140, 150)):
+    """カーペット（細かいざらざら）"""
+    n = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 1.0)
+    img = np.float32(color) * (1 + 0.25 * n + 0.06 * smooth_noise(w, h, rng, 50))[..., None]
+    return _up(img, w, h)
+
+
+def bg_fabric(w, h, rng, color=(110, 105, 100)):
+    """ソファの布（織り目と、しわのような大きなむら）"""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    weave = np.sin(xx * 1.6) * np.sin(yy * 1.6)
+    img = np.float32(color) * (1 + 0.06 * weave + 0.12 * smooth_noise(w, h, rng, 90))[..., None]
+    return _up(img, w, h)
+
+
+def fill_cylinder(w, h, x1, x2, color, dark=0.55, light=1.12):
+    """筒の形の物の塗り（左右が暗く、左寄りが明るい）"""
+    t = np.clip((np.arange(w, dtype=np.float32) - x1) / (x2 - x1), 0, 1)
+    f = dark + (light - dark) * np.exp(-((t - 0.35) / 0.32) ** 2)
+    img = np.float32(color) * np.broadcast_to(f[None, :, None], (h, w, 1))
+    return _up(np.ascontiguousarray(img), w, h)
+
+
+def fill_linear(w, h, color, y1, y2, top=1.0, bottom=0.75):
+    """上から下へ明るさが変わる塗り"""
+    t = np.clip((np.arange(h, dtype=np.float32) - y1) / (y2 - y1), 0, 1)
+    f = top * (1 - t) + bottom * t
+    img = np.float32(color) * np.broadcast_to(f[:, None, None], (h, w, 1))
+    return _up(np.ascontiguousarray(img), w, h)
+
+
+def fill_parts(w, h, base, parts):
+    """部分ごとに色の違う1つの物の塗り（[(形, 色), ...] の順に上から塗る）"""
+    img = np.full((h, w, 3), base, np.float32)
+    for shape, color in parts:
+        cv2.fillPoly(img, [np.round(shape).astype(np.int32)], color)
+    return _up(img, w, h)
+
+
+def grain(fill, rng, strength=10):
+    """塗りにざらざらした質感（布や毛）を足す"""
+    n = rng.normal(0, strength, fill.shape[:2]).astype(np.float32)
+    return fill + cv2.GaussianBlur(n, (0, 0), SCALE * 0.8)[..., None]
+
+
+def blurred(background, sigma):
+    """背景をぼかす（カメラのピントが物に合っている感じ）"""
+    return cv2.GaussianBlur(background, (0, 0), sigma * SCALE)
+
+
 # ---------------------------------------------------------------- 描くための道具
 
 class Scene:
@@ -116,7 +232,15 @@ class Scene:
     def _fill(self, shapes, value=255):
         m = np.zeros(self.img.shape[:2], np.uint8)
         for s in shapes:
-            cv2.fillPoly(m, [np.round(s * SCALE).astype(np.int32)], value)
+            if isinstance(s, tuple):
+                # (外の形, [穴の形, ...]) のときは、穴をこの形の中だけに開ける
+                outer, inners = s
+                part = self._fill([outer])
+                for inner in inners:
+                    part[self._fill([inner]) > 0] = 0
+                m[part > 0] = value
+            else:
+                cv2.fillPoly(m, [np.round(s * SCALE).astype(np.int32)], value)
         return m
 
     def add(self, shapes, color, holes=(), outline=None, outline_width=0, shadow=None):
@@ -324,12 +448,186 @@ def illust_06(rng):
     return s.finish(rng, noise=5)
 
 
+# ---------------------------------------------------------------- 白背景の物（object_gen）
+# 本物の写真がそろうまでの仮のデータ。名前に gen を付けて、撮った写真と区別する。
+
+def _white_desk(w, h, rng):
+    return bg_paper(w, h, (243, 244, 245), rng, strength=5)
+
+
+def object_gen01(rng):
+    """青いマグカップ：持ち手の輪（穴）・筒の陰影・やわらかい影"""
+    w, h = 1000, 750
+    s = Scene(_white_desk(w, h, rng))
+    body = [rect(360, 250, 610, 590), circle(485, 250, 125, 24), circle(485, 590, 125, 24)]
+    s.add(body + [ring(625, 420, 100, 58, 115, 72)], fill_cylinder(w, h, 360, 610, (170, 110, 50)),
+          shadow=(22, 14, 0.35, 16))
+    s.detail([circle(485, 252, 112, 18)], (110, 70, 35))  # 口の内側
+    return s.finish(rng, noise=4, light=(1.04, 0.9))
+
+
+def object_gen02(rng):
+    """はさみ：2つの持ち手の輪（穴）・細い刃・持ち手と刃で色が違う"""
+    w, h = 1000, 750
+    s = Scene(_white_desk(w, h, rng))
+    handles = [ring(300, 520, 85, 50, 70, 38), ring(430, 610, 85, 50, 70, 38)]
+    # 刃先が閉じたはさみ（2枚の刃の間に、細いすき間ができる）
+    blade1 = poly((360, 470), (860, 200), (872, 216), (420, 540))
+    blade2 = poly((410, 560), (858, 206), (876, 222), (470, 600))
+    red, metal = (50, 40, 190), (185, 185, 180)
+    fill = fill_parts(w, h, red, [(blade1, metal), (blade2, metal)])
+    s.add(handles + [blade1, blade2], fill, shadow=(16, 12, 0.35, 10))
+    s.detail([circle(432, 548, 10)], (90, 90, 90))  # ねじ
+    return s.finish(rng, noise=4, light=(1.04, 0.92))
+
+
+def object_gen03(rng):
+    """白いお椀：白い机の上の白い物（背景との違いが陰影だけ）"""
+    w, h = 1000, 750
+    s = Scene(_white_desk(w, h, rng))
+    t = np.linspace(0, np.pi, 90)
+    bowl = np.concatenate([np.stack([500 + 260 * np.cos(t), 330 + 250 * np.sin(t)], axis=1)])
+    s.add([bowl, circle(500, 330, 260, 45)], fill_linear(w, h, (238, 238, 236), 300, 580, 1.02, 0.8),
+          shadow=(0, 25, 0.25, 22))
+    s.detail([circle(500, 332, 245, 36)], (215, 215, 212))  # お椀の内側
+    return s.finish(rng, noise=4)
+
+
+def object_gen04(rng):
+    """鍵とコイン：2つの物・鍵の頭の穴・金属の陰影"""
+    w, h = 1000, 750
+    s = Scene(_white_desk(w, h, rng))
+    key = [ring(280, 330, 110, 38), rect(380, 310, 770, 352),
+           poly((640, 352), (660, 352), (660, 400), (640, 400)),
+           poly((690, 352), (715, 352), (715, 385), (690, 385)),
+           poly((735, 352), (770, 352), (770, 410), (735, 410))]
+    s.add(key, fill_linear(w, h, (60, 170, 210), 220, 440, 1.1, 0.75), shadow=(12, 12, 0.35, 8))
+    s.add([circle(690, 560, 95)], fill_cylinder(w, h, 595, 785, (190, 190, 185), 0.7, 1.08),
+          shadow=(12, 12, 0.35, 8))
+    s.detail([circle(690, 560, 75)], (150, 150, 145), thickness=3)
+    return s.finish(rng, noise=4, light=(1.03, 0.9))
+
+
+def object_gen05(rng):
+    """しま模様の筆箱：白いしまが背景と同じ色・照明のむら・濃い影"""
+    w, h = 1000, 750
+    s = Scene(_white_desk(w, h, rng))
+    stripes = bg_stripes(w, h, (245, 245, 245), (120, 60, 30), 22)
+    s.add([rrect(200, 260, 800, 520, 60)], stripes, shadow=(25, 25, 0.45, 14))
+    s.detail([poly((260, 285), (740, 285))], (80, 80, 80), thickness=4)  # ファスナー
+    return s.finish(rng, noise=5, light=(1.1, 0.7))
+
+
+def object_gen06(rng):
+    """調整用：緑のガラスびん（細い口・筒の陰影・光の反射）"""
+    w, h = 750, 1000
+    s = Scene(_white_desk(w, h, rng))
+    bottle = [rect(325, 120, 425, 330), poly((325, 330), (425, 330), (500, 430), (250, 430)),
+              rrect(250, 420, 500, 860, 30)]
+    s.add(bottle, fill_cylinder(w, h, 250, 500, (60, 130, 50), 0.5, 1.2), shadow=(18, 10, 0.3, 14))
+    s.detail([rect(300, 470, 318, 820)], (170, 220, 160))  # 光の反射
+    s.detail([rect(320, 110, 430, 160)], (40, 40, 40))     # ふた
+    return s.finish(rng, noise=4)
+
+
+# ---------------------------------------------------------------- 背景ありの写真（photo_gen）
+# 本物の写真がそろうまでの仮のデータ。背景はぼかし・ざらざら・明るさのむらをつけて写真らしくする。
+
+def photo_gen01(rng):
+    """本棚の前のくまのぬいぐるみ：毛の質感・背景がごちゃごちゃ"""
+    w, h = 1000, 750
+    s = Scene(bg_bookshelf(w, h, rng))
+    bear = [circle(500, 270, 120), circle(405, 175, 45), circle(595, 175, 45),
+            circle(500, 520, 160, 175), circle(345, 450, 50, 95), circle(655, 450, 50, 95),
+            circle(420, 680, 65, 50), circle(580, 680, 65, 50)]
+    s.add(bear, grain(fill_linear(w, h, (60, 105, 160), 100, 720, 1.1, 0.8), rng, 14),
+          shadow=(10, 10, 0.3, 10))
+    s.detail([circle(500, 310, 50, 38)], (130, 170, 210))  # 口のまわり
+    s.detail([circle(455, 250, 11), circle(545, 250, 11), circle(500, 295, 14, 10)], (20, 20, 25))
+    return s.finish(rng, noise=7, light=(1.05, 0.85))
+
+
+def photo_gen02(rng):
+    """木の机の上の水のボトル：ラベルなし・すこし透けた色・光の反射"""
+    w, h = 750, 1000
+    s = Scene(bg_wood(w, h, rng))
+    bottle = [rect(320, 110, 430, 230), poly((320, 230), (430, 230), (500, 330), (250, 330)),
+              rrect(250, 320, 500, 880, 40)]
+    s.add(bottle, fill_cylinder(w, h, 250, 500, (215, 200, 170), 0.62, 1.1), shadow=(25, 15, 0.35, 16))
+    s.detail([rect(310, 100, 440, 165)], (160, 90, 40))     # ふた
+    s.detail([rect(295, 380, 312, 840)], (250, 250, 245))   # 光の反射
+    for y in (480, 600, 720):
+        s.detail([poly((250, y), (500, y))], (175, 160, 135), thickness=3)  # ボトルの段
+    return s.finish(rng, noise=6, light=(1.08, 0.82))
+
+
+def photo_gen03(rng):
+    """タイルの床の植木鉢：細い葉がたくさん（ふちが細かい）"""
+    w, h = 750, 1000
+    s = Scene(bg_tiles(w, h, rng))
+    leaves = []
+    for angle, length in ((-70, 260), (-45, 300), (-20, 330), (0, 340), (20, 320), (45, 290), (70, 250)):
+        leaf = circle(375, 470 - length / 2, 38, length / 2)
+        leaves.append(rotate(leaf, angle, 375, 470))
+    pot = poly((250, 460), (500, 460), (460, 800), (290, 800))
+    green, clay = (60, 140, 60), (60, 100, 185)
+    fill = fill_parts(w, h, green, [(pot, clay), (rect(240, 450, 510, 490), (50, 85, 165))])
+    s.add(leaves + [pot, rect(240, 450, 510, 490)], grain(fill, rng, 8), shadow=(20, 12, 0.35, 14))
+    return s.finish(rng, noise=6, light=(1.05, 0.85))
+
+
+def photo_gen04(rng):
+    """カーペットの上の本とマグカップ：2つの物・本の紙の部分"""
+    w, h = 1000, 750
+    s = Scene(bg_carpet(w, h, rng))
+    book = rotate(rect(150, 220, 520, 600), -8, 335, 410)
+    pages = rotate(rect(500, 230, 520, 590), -8, 335, 410)
+    s.add([book], fill_parts(w, h, (50, 50, 140), [(pages, (200, 225, 235))]), shadow=(14, 14, 0.4, 10))
+    s.add([rect(620, 300, 820, 580), circle(720, 300, 100, 20), circle(720, 580, 100, 20),
+           ring(835, 440, 80, 45, 90, 55)],
+          fill_cylinder(w, h, 620, 820, (70, 70, 200)), shadow=(14, 14, 0.4, 10))
+    s.detail([circle(720, 302, 88, 14)], (40, 40, 120))
+    return s.finish(rng, noise=7, light=(1.0, 0.8))
+
+
+def photo_gen05(rng):
+    """木の机の上の段ボール箱：箱と机の色が近い・面ごとに明るさが違う"""
+    w, h = 1000, 750
+    s = Scene(bg_wood(w, h, rng, (80, 130, 180)))
+    front = poly((280, 330), (620, 330), (620, 620), (280, 620))
+    top = poly((280, 330), (620, 330), (740, 240), (400, 240))
+    side = poly((620, 330), (740, 240), (740, 520), (620, 620))
+    fill = fill_parts(w, h, (95, 150, 200), [(top, (125, 180, 225)), (side, (70, 115, 160))])
+    s.add([front, top, side], grain(fill, rng, 5), shadow=(30, 10, 0.4, 18))
+    s.detail([poly((450, 330), (450, 620))], (60, 105, 150), thickness=3)  # テープの線
+    return s.finish(rng, noise=6, light=(1.08, 0.8))
+
+
+def photo_gen06(rng):
+    """調整用：ソファの上のリュック：持ち手の輪（穴）・布の上の布（色が近い）"""
+    w, h = 750, 1000
+    s = Scene(bg_fabric(w, h, rng))
+    body = rrect(200, 260, 550, 820, 90)
+    s.add([body, ring(375, 250, 70, 42, 55, 30)],
+          grain(fill_linear(w, h, (90, 60, 50), 200, 820, 1.15, 0.8), rng, 6), shadow=(15, 15, 0.35, 12))
+    s.detail([rrect(250, 560, 500, 780, 40)], (70, 48, 40))          # ポケット
+    s.detail([poly((260, 560), (490, 560))], (150, 150, 150), thickness=3)  # ファスナー
+    return s.finish(rng, noise=7, light=(1.05, 0.85))
+
+
 # (作る関数, 保存先のフォルダ, 拡張子)。06 は調整用（eval/tune/）
 RECIPES = [
     (shape_01, "images", ".png"), (shape_02, "images", ".png"), (shape_03, "images", ".png"),
     (shape_04, "images", ".png"), (shape_05, "images", ".png"), (shape_06, "tune", ".png"),
     (illust_01, "images", ".png"), (illust_02, "images", ".png"), (illust_03, "images", ".png"),
     (illust_04, "images", ".png"), (illust_05, "images", ".jpg"), (illust_06, "tune", ".png"),
+    # 写真の代わり（本物の写真がそろうまでの仮のデータ）。写真らしく JPEG で保存する
+    (object_gen01, "images", ".jpg"), (object_gen02, "images", ".jpg"),
+    (object_gen03, "images", ".jpg"), (object_gen04, "images", ".jpg"),
+    (object_gen05, "images", ".jpg"), (object_gen06, "tune", ".jpg"),
+    (photo_gen01, "images", ".jpg"), (photo_gen02, "images", ".jpg"),
+    (photo_gen03, "images", ".jpg"), (photo_gen04, "images", ".jpg"),
+    (photo_gen05, "images", ".jpg"), (photo_gen06, "tune", ".jpg"),
 ]
 
 
@@ -339,7 +637,8 @@ def main():
     (EVAL / "gt").mkdir(exist_ok=True)
 
     for make, folder, ext in RECIPES:
-        rng = np.random.default_rng(len(RECIPES) + RECIPES.index((make, folder, ext)))
+        # 乱数の種は並び順で決める（あとから足しても、前の画像は変わらない）
+        rng = np.random.default_rng(12 + RECIPES.index((make, folder, ext)))
         img, gt, pts = make(rng)
         name = make.__name__ + ext
         (EVAL / folder).mkdir(exist_ok=True)
