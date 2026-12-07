@@ -1,0 +1,10 @@
+# DL で切り抜くときだけ使うライブラリ（今のアプリは requirements.txt だけで動く）
+# 入れ方（Windows）: pip install -r requirements-dl.txt
+# 使う Python のバージョンは班で決めてからそろえる（docs/mask-contract.md の 7.）
+-r requirements.txt
+
+# B：rembg（②の担当がバージョンと一緒に書き足す）
+# rembg
+
+# C1：SAM2（③の担当が、公式 sam2 か ultralytics かを決めて書き足す）
+# torch
