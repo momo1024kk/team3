@@ -158,6 +158,7 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+.venv-labelme/
 
 # Spyder project settings
 .spyderproject
@@ -225,3 +226,13 @@ output/
 # OS / エディタ
 .DS_Store
 Thumbs.db
+
+# DL の学習済みモデル（大きいので Git に上げない。models/ に置く）
+models/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+
+# 集めたままの写真（下ごしらえ前。向きや撮影場所の情報が残っているので上げない）
+eval/raw/
