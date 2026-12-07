@@ -120,11 +120,40 @@ pip install labelme
 labelme eval\images --output eval\labels --labels object,hole,click --validatelabel exact
 ```
 
+調整用の画像に付けるときは、`eval\images` を `eval\tune` に変えて起動する。
+
 - `object`：物のふちを囲む（物が複数あるときは、1つずつ囲む）
 - `hole`：穴のふちを囲む
-- `click`：SAM でクリックする位置。物1つにつき1点、物の真ん中あたりに打つ
-- labelme の保存ファイルは `eval/labels/<画像の名前>.json`
-- `make_gt_masks.py`（②の担当が作る）で、`gt/` の正解マスクと `points.json` に変換する
+- `click`：SAM でクリックする位置。物1つにつき1点、物の真ん中あたりに「点」で打つ
+- 囲む形は、多角形・四角・円のどれでもよい
+- **囲んだ順に塗る**（object は白、hole は黒）。穴の中にさらに物があるときは、穴を囲んだあとで囲む
+- 物のふちは、影を含めずに物だけを囲む。少し拡大して、ふちに沿って細かく点を打つ
+- 迷ったときの決まり（案。班で確認する）：透けている物（ボトルなど）は、透けている部分も物に含める。人は持っている物（カップ・リュック）も含める
+- labelme の保存ファイルは `eval/labels/<画像の名前>.json`（画像そのものは入らないので、1枚数 KB）
+
+### 正解の付け方の流れと共有のしかた
+画像はもうリポジトリに入っているので、メンバーは `git pull` するだけで同じ画像が手に入る。
+共有するのは、各自が作る labelme の保存ファイル（`eval/labels/*.json`）だけ。
+
+1. **担当を分ける**：同じ画像を2人で付けないように、誰がどの画像を付けるかを先に決める
+2. **最初の2枚は3人とも同じ画像に付けて、見比べる**（付け方のずれを先にそろえるため。見比べたあとは1人分だけ残す）
+3. **自分のブランチで付ける**
+
+```
+git switch main
+git pull
+git switch -c data/labels-自分のアカウント名
+.venv-labelme\Scripts\activate
+labelme eval\images --output eval\labels --labels object,hole,click --validatelabel exact
+```
+
+4. **確かめる**：`python eval\make_gt_masks.py 画像の名前` を実行すると、ラベルの打ち間違い・click の打ち忘れ・物の外の click を知らせてくれる。
+   出てきた `eval/gt/` と `points.json` の変更は、**コミットしない**（手順 6 で1人がまとめて作るため）
+5. **PR を出す**：`eval/labels/` の .json だけをコミットして PR を出し、ほかの人に確認してもらってからマージする
+6. **正解マスクを作る**：全員分がマージされたら、1人が `python eval\make_gt_masks.py` を実行し、`eval/gt/` と `points.json` をコミットする
+
+`points.json` は全員で共有する1つのファイルなので、各自が書き換えるとコンフリクトする。保存ファイルからいつでも作り直せるので、最後に1人がまとめて作る。
+
 - `points.json` の形：
 
 ```json
