@@ -1,5 +1,6 @@
 """切り抜き（マスク）の約束（docs/mask-contract.md）を守れているかを確かめる。"""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -65,6 +66,26 @@ class PostprocessTests(unittest.TestCase):
         self.assertEqual(result[35, 35], 0)    # 穴は残る
         self.assertEqual(result[15, 15], 255)  # 大きい塊は残る
         np.testing.assert_array_equal(keep_largest(np.zeros_like(mask)), np.zeros_like(mask))
+
+
+class EvalDataTests(unittest.TestCase):
+    def test_gt_and_points_match_images(self):
+        # 評価用の画像には、同じ名前の正解マスクがあり、約束の形になっている。
+        # クリック位置は、物の上（正解マスクの白いところ）にある
+        points = json.loads((ROOT / "eval" / "points.json").read_text(encoding="utf-8"))
+        for folder in ("images", "tune"):
+            for path in sorted((ROOT / "eval" / folder).glob("*")):
+                if path.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+                    continue
+                gt_path = ROOT / "eval" / "gt" / (path.stem + ".png")
+                if not gt_path.exists():
+                    continue  # 正解がまだ作られていない写真は、ここでは調べない
+                with self.subTest(image=path.name):
+                    gt = cv2.imread(str(gt_path), cv2.IMREAD_GRAYSCALE)
+                    check_mask(gt, cv2.imread(str(path)))
+                    self.assertIn(path.name, points)
+                    for x, y in points[path.name]:
+                        self.assertEqual(gt[y, x], 255)
 
 
 class PrepareTests(unittest.TestCase):
