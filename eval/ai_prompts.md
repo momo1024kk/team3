@@ -19,7 +19,7 @@
 | object_ai03 | Canva | 白い机の上の白い陶器のお椀（背景と色が近い）。本物の写真のような見た目、人・顔・ロゴ・文字なし |
 | object_ai04 | Canva | 白い紙の上の鍵とコイン（2つの物）。本物の写真のような見た目、人・顔・ロゴ・文字なし |
 | object_ai05 | Canva | 白い机の上のしま模様の布の筆箱（影あり）。本物の写真のような見た目、人・顔・ロゴ・文字なし |
-| object_ai06（調整用） | ChatGPT か Gemini（記入） | 下のプロンプト 1 |
+| object_ai_tune（調整用） | （記入） | 下のプロンプト 1 |
 
 ## 背景ありの写真（photo_ai）
 
@@ -30,13 +30,13 @@
 | photo_ai03 | （記入） | 下のプロンプト 4 |
 | photo_ai04 | （記入） | 下のプロンプト 5 |
 | photo_ai05 | （記入） | 下のプロンプト 6 |
-| photo_ai06（調整用） | （記入） | 下のプロンプト 7 |
-| photo_ai07（人） | （記入） | 下のプロンプト 8 |
-| photo_ai08（人） | （記入） | 下のプロンプト 9 |
+| photo_ai_tune（調整用） | （記入） | 下のプロンプト 7 |
+| photo_ai06（人） | （記入） | 下のプロンプト 8 |
+| photo_ai07（人） | （記入） | 下のプロンプト 9 |
 
 ## プロンプト（ChatGPT・Gemini などにそのまま貼る）
 
-### 1. object_ai06：緑のガラスびん（縦長 3:4）
+### 1. object_ai_tune：緑のガラスびん（縦長 3:4）
 ```
 A realistic smartphone photo of a single empty green glass bottle standing upright on a plain white tabletop against a white wall. Soft natural window light from the left, a faint soft shadow, slight reflections on the glass. The whole bottle is fully in frame with some white space around it and does not touch the image edges. No label, no text, no logo, no watermark. Portrait orientation, 3:4 aspect ratio.
 ```
@@ -66,27 +66,25 @@ A realistic smartphone photo taken from above of a closed hardcover book with a 
 A realistic smartphone photo of a closed brown cardboard box sitting on a light brown wooden desk, so the box and the desk have similar colors. Seen from a slight angle so the top and one side are visible, a strip of plain brown tape on top. Natural light with a soft shadow. The whole box is fully in frame and does not touch the image edges. No printed text, no labels, no logo, no watermark. Landscape orientation, 4:3 aspect ratio.
 ```
 
-### 7. photo_ai06：ソファの上のリュック（縦長 3:4）
+### 7. photo_ai_tune：ソファの上のリュック（縦長 3:4）
 ```
 A realistic smartphone photo of a navy blue backpack with a top carry handle, leaning upright on a gray fabric sofa. The backpack and the sofa have fairly similar dark colors. Soft indoor light. The whole backpack, including the handle loop, is fully in frame and does not touch the image edges. No brand, no text, no logo, no watermark. Portrait orientation, 3:4 aspect ratio.
 ```
 
-### 8. photo_ai07：公園の並木道を歩く人（縦長 3:4）
+### 8. photo_ai06：公園の並木道を歩く人（縦長 3:4）
 ```
 A realistic smartphone photo of one person walking away from the camera along a tree-lined park path, seen from behind, full body visible from head to feet. Casual plain clothes, a small backpack. The background trees and path are slightly blurred. Daytime natural light. The whole person is fully in frame and does not touch the image edges. The face is not visible. No other people, no text, no logo, no watermark. Portrait orientation, 3:4 aspect ratio.
 ```
 
-### 9. photo_ai08：カフェで座っている人（横長 4:3）
+### 9. photo_ai07：カフェで座っている人（横長 4:3）
 ```
 A realistic smartphone photo of one person sitting on a chair at a wooden table inside a cozy cafe, seen from the side and slightly behind, upper body and the chair visible, holding a cup. The cafe background is slightly blurred. Warm indoor light. The person is fully in frame and does not touch the image edges. The face is turned away and not recognizable. No other people, no text, no signs, no logo, no watermark. Landscape orientation, 4:3 aspect ratio.
 ```
 
 ## 保存のしかた
-1. 生成された画像をダウンロードし、上の表の名前（例：`photo_ai01.png`）を付けて `eval\raw\` に置く。
-   調整用の2枚（`object_ai06`・`photo_ai06`）だけは `eval\raw\tune\` に置く
+1. 生成された画像をダウンロードし、上の表の名前（例：`photo_ai01.png`、調整用は `photo_ai_tune.png`）を付けて、全部 `eval\raw\` に置く
 2. この表の「作った AI」の欄に、使ったサービスの名前を書く
 3. 次のコマンドで下ごしらえする
 ```
-python -m segment.prepare eval\raw eval\images
-python -m segment.prepare eval\raw\tune eval\tune
+python -m segment.prepare
 ```

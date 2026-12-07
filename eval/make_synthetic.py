@@ -372,7 +372,7 @@ def shape_05(rng):
     return s.finish(rng, noise=4)
 
 
-def shape_06(rng):
+def shape_tune(rng):
     """調整用：オレンジの三日月・市松模様の背景・影・ざらざら"""
     s = Scene(bg_checker(1000, 750, (200, 200, 200), (150, 150, 150), 40))
     s.add([circle(480, 380, 270)], (40, 140, 245), holes=[circle(600, 320, 230)],
@@ -439,7 +439,7 @@ def illust_05(rng):
     return s.finish(rng, noise=4)
 
 
-def illust_06(rng):
+def illust_tune(rng):
     """調整用：顔のある星のキャラ・太いふち線・うすいピンクの背景"""
     s = Scene(bg_flat(1000, 750, (225, 215, 250)))
     s.add([star(500, 400, 320, 150)], (90, 220, 250), outline=(30, 60, 90), outline_width=9)
@@ -518,7 +518,7 @@ def object_gen05(rng):
     return s.finish(rng, noise=5, light=(1.1, 0.7))
 
 
-def object_gen06(rng):
+def object_gen_tune(rng):
     """調整用：緑のガラスびん（細い口・筒の陰影・光の反射）"""
     w, h = 750, 1000
     s = Scene(_white_desk(w, h, rng))
@@ -603,7 +603,7 @@ def photo_gen05(rng):
     return s.finish(rng, noise=6, light=(1.08, 0.8))
 
 
-def photo_gen06(rng):
+def photo_gen_tune(rng):
     """調整用：ソファの上のリュック：持ち手の輪（穴）・布の上の布（色が近い）"""
     w, h = 750, 1000
     s = Scene(bg_fabric(w, h, rng))
@@ -615,19 +615,19 @@ def photo_gen06(rng):
     return s.finish(rng, noise=7, light=(1.05, 0.85))
 
 
-# (作る関数, 保存先のフォルダ, 拡張子)。06 は調整用（eval/tune/）
+# (作る関数, 保存先のフォルダ, 拡張子)。名前が _tune で終わるものは調整用（eval/tune/）
 RECIPES = [
     (shape_01, "images", ".png"), (shape_02, "images", ".png"), (shape_03, "images", ".png"),
-    (shape_04, "images", ".png"), (shape_05, "images", ".png"), (shape_06, "tune", ".png"),
+    (shape_04, "images", ".png"), (shape_05, "images", ".png"), (shape_tune, "tune", ".png"),
     (illust_01, "images", ".png"), (illust_02, "images", ".png"), (illust_03, "images", ".png"),
-    (illust_04, "images", ".png"), (illust_05, "images", ".jpg"), (illust_06, "tune", ".png"),
+    (illust_04, "images", ".png"), (illust_05, "images", ".jpg"), (illust_tune, "tune", ".png"),
     # 写真の代わり（本物の写真がそろうまでの仮のデータ）。写真らしく JPEG で保存する
     (object_gen01, "images", ".jpg"), (object_gen02, "images", ".jpg"),
     (object_gen03, "images", ".jpg"), (object_gen04, "images", ".jpg"),
-    (object_gen05, "images", ".jpg"), (object_gen06, "tune", ".jpg"),
+    (object_gen05, "images", ".jpg"), (object_gen_tune, "tune", ".jpg"),
     (photo_gen01, "images", ".jpg"), (photo_gen02, "images", ".jpg"),
     (photo_gen03, "images", ".jpg"), (photo_gen04, "images", ".jpg"),
-    (photo_gen05, "images", ".jpg"), (photo_gen06, "tune", ".jpg"),
+    (photo_gen05, "images", ".jpg"), (photo_gen_tune, "tune", ".jpg"),
 ]
 
 

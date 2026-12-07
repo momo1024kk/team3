@@ -11,7 +11,7 @@ import numpy as np
 from features.preprocess import find_shapes
 from segment.classic import mask_classic
 from segment.postprocess import check_mask, keep_largest, to_binary
-from segment.prepare import prepare
+from segment.prepare import destination, prepare
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -97,6 +97,12 @@ class PrepareTests(unittest.TestCase):
             cv2.imwrite(str(small), np.zeros((300, 400, 3), dtype=np.uint8))
             self.assertEqual(prepare(big, Path(tmp) / "out" / "big.png"), (1000, 500))
             self.assertEqual(prepare(small, Path(tmp) / "out" / "small.png"), (400, 300))
+
+    def test_destination(self):
+        # 名前が _tune で終わるものだけ eval/tune に入る
+        self.assertEqual(destination("photo_ai_tune.jpg").parent.name, "tune")
+        self.assertEqual(destination("photo_ai01.jpg").parent.name, "images")
+        self.assertEqual(destination("tune_photo.jpg").parent.name, "images")
 
 
 if __name__ == "__main__":

@@ -4,8 +4,12 @@
 - 長い辺が 1000px より大きければ 1000px に縮める（小さい画像はそのまま）
 - 保存し直すことで、向きの情報や撮影場所などの情報（EXIF）を消す
 
+集めた写真は、全部 eval/raw/ に1つにまとめて置く。
+名前が _tune で終わるもの（例：photo_ai_tune.jpg）は eval/tune/ に、それ以外は eval/images/ に入る。
+
 使い方:
-    python -m segment.prepare eval\\raw eval\\images
+    python -m segment.prepare              # eval/raw/ の全部の画像
+    python -m segment.prepare photo_cup01.jpg  # 1枚だけ
 """
 import argparse
 import re
@@ -13,8 +17,15 @@ from pathlib import Path
 
 import cv2
 
+EVAL = Path(__file__).resolve().parent.parent / "eval"
 LONG_SIDE = 1000
 IMAGE_EXTS = (".png", ".jpg", ".jpeg")
+
+
+def destination(name):
+    """画像の名前から、入れるフォルダ（eval/tune か eval/images）を決める"""
+    folder = "tune" if Path(name).stem.endswith("_tune") else "images"
+    return EVAL / folder / Path(name).name
 
 
 def prepare(src, dst, long_side=LONG_SIDE):
@@ -33,19 +44,26 @@ def prepare(src, dst, long_side=LONG_SIDE):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="写真の向きを直し、長い辺を1000pxにそろえる")
-    parser.add_argument("src", help="集めた写真のフォルダ（例：eval/raw）")
-    parser.add_argument("dst", help="保存先のフォルダ（eval/images か eval/tune）")
+    parser = argparse.ArgumentParser(description="写真の向きを直し、長い辺を1000pxにそろえて eval/ に入れる")
+    parser.add_argument("names", nargs="*", help="eval/raw/ の中の画像の名前（省略すると全部）")
     args = parser.parse_args()
 
-    for src in sorted(Path(args.src).iterdir()):
-        if src.suffix.lower() not in IMAGE_EXTS:
-            continue
+    raw = EVAL / "raw"
+    if args.names:
+        files = [raw / name for name in args.names]
+    else:
+        files = sorted(p for p in raw.iterdir() if p.suffix.lower() in IMAGE_EXTS)
+    if not files:
+        print(f"{raw} に画像がありません")
+        return
+
+    for src in files:
         if not re.fullmatch(r"[A-Za-z0-9_]+", src.stem):
             print(f"とばしました：{src.name}（ファイル名は半角英数字と _ だけにしてください）")
             continue
-        w, h = prepare(src, Path(args.dst) / src.name)
-        print(f"{src.name}: {w}x{h}")
+        dst = destination(src.name)
+        w, h = prepare(src, dst)
+        print(f"{src.name}: {w}x{h} → eval/{dst.parent.name}/")
 
 
 if __name__ == "__main__":
