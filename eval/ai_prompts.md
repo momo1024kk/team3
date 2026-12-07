@@ -19,20 +19,20 @@
 | object_ai_03 | Canva | 白い机の上の白い陶器のお椀（背景と色が近い）。本物の写真のような見た目、人・顔・ロゴ・文字なし |
 | object_ai_04 | Canva | 白い紙の上の鍵とコイン（2つの物）。本物の写真のような見た目、人・顔・ロゴ・文字なし |
 | object_ai_05 | Canva | 白い机の上のしま模様の布の筆箱（影あり）。本物の写真のような見た目、人・顔・ロゴ・文字なし |
-| object_ai_tune（調整用） | （記入） | 下のプロンプト 1 |
+| object_ai_tune（調整用） | Gemini | 下のプロンプト 1 |
 
 ## 背景ありの写真（photo_ai）
 
 | 名前 | 作った AI | プロンプト |
 |---|---|---|
-| photo_ai_01 | （記入） | 下のプロンプト 2 |
-| photo_ai_02 | （記入） | 下のプロンプト 3 |
-| photo_ai_03 | （記入） | 下のプロンプト 4 |
-| photo_ai_04 | （記入） | 下のプロンプト 5 |
-| photo_ai_05 | （記入） | 下のプロンプト 6 |
-| photo_ai_tune（調整用） | （記入） | 下のプロンプト 7 |
-| photo_ai_06（人） | （記入） | 下のプロンプト 8 |
-| photo_ai_07（人） | （記入） | 下のプロンプト 9 |
+| photo_ai_01 | Gemini | 下のプロンプト 2 |
+| photo_ai_02 | Gemini | 下のプロンプト 3 |
+| photo_ai_03 | Gemini | 下のプロンプト 4 |
+| photo_ai_04 | Gemini | 下のプロンプト 5 |
+| photo_ai_05 | Gemini | 下のプロンプト 6 |
+| photo_ai_tune（調整用） | Gemini | 下のプロンプト 7 |
+| photo_ai_06（人） | Gemini | 下のプロンプト 8 |
+| photo_ai_07（人） | Gemini | 下のプロンプト 9 |
 
 ## プロンプト（ChatGPT・Gemini などにそのまま貼る）
 
