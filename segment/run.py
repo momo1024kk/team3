@@ -20,7 +20,7 @@ from segment.postprocess import ROOT, check_mask, save_mask
 METHODS = {
     "classic": "segment.classic:mask_classic",
     # "rembg": "segment.rembg_mask:mask_rembg",
-    # "sam2": "segment.sam_mask:mask_sam2",
+    "sam2": "segment.sam_mask:mask_sam2",
 }
 
 # クリック位置（eval/points.json）を受け取る方法
@@ -59,7 +59,11 @@ def main():
     for path in files:
         start = time.perf_counter()
         if args.method in NEEDS_POINTS:
-            mask = make_mask(path, [tuple(p) for p in points.get(path.name, [])])
+            image_points = points.get(path.name)
+            if not image_points:
+                print(f"{path.name}: 未評価（クリック位置が未登録）")
+                continue
+            mask = make_mask(path, image_points)
         else:
             mask = make_mask(path)
         seconds = time.perf_counter() - start
