@@ -9,6 +9,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
+import cv2
 import numpy as np
 
 from segment import compare, postprocess
@@ -94,6 +95,35 @@ class MainTests(unittest.TestCase):
                 rows = list(csv.DictReader(f))
         self.assertTrue(rows)
         self.assertTrue(all(r["状態"] == "未評価" for r in rows))
+
+    def test_saved_without_click_is_not_scored(self):
+        # SAM のようにクリック位置が要る方法で、正解と同じマスクが残っていても、
+        # クリック位置がなければ、--saved でも通常の実行でも「未評価」にする
+        def needs_points(path, points):
+            return cv2.imread(str(ROOT / "eval" / "gt" / "shape_01.png"), cv2.IMREAD_GRAYSCALE)
+
+        name = "shape_01.png"
+        gt = cv2.imread(str(ROOT / "eval" / "gt" / name), cv2.IMREAD_GRAYSCALE)
+        for saved in (True, False):
+            with (
+                self.subTest(saved=saved),
+                tempfile.TemporaryDirectory() as folder,
+                patch.object(compare, "METHODS", {"fake_sam": "x:y"}),
+                patch.object(compare, "NEEDS_POINTS", {"fake_sam"}),
+                patch.object(compare, "load_method", return_value=needs_points),
+                patch.object(postprocess, "MASK_DIR", Path(folder) / "masks"),
+                patch.object(compare, "OUT_DIR", Path(folder) / "compare"),
+                patch.object(compare.json, "loads", return_value={}),  # クリック位置が1つもない
+                patch.object(sys, "argv", ["segment.compare", "fake_sam"] + (["--saved"] if saved else [])),
+                redirect_stdout(StringIO()),
+            ):
+                # 正解とぴったり同じマスクを、前の結果として置いておく
+                postprocess.save_mask(gt, "fake_sam", Path(name))
+                compare.main()
+                with (Path(folder) / "compare" / "results.csv").open(encoding="utf-8-sig") as f:
+                    row = next(r for r in csv.DictReader(f) if r["画像"] == name)
+            self.assertEqual(row["状態"], "未評価")
+            self.assertEqual(row["IoU"], "")
 
 
 if __name__ == "__main__":

@@ -101,7 +101,7 @@ def make_masks(method, files, points):
     return times
 
 
-def score(method, path, gt, times):
+def score(method, path, gt, times, points):
     """1枚・1つの方法を採点して、表の1行（辞書）を返す。"""
     row = {"画像": path.name, "種類": group_of(path.name), "方法": method,
            "状態": "", "IoU": "", "IoU_参考": "", "秒": "", "メモ": ""}
@@ -115,15 +115,14 @@ def score(method, path, gt, times):
     if gt is None:
         row["状態"], row["メモ"] = "未評価", "正解のマスクがない"
         return row, None
+    if method in NEEDS_POINTS and not points.get(path.name):
+        # クリック位置がない画像は、前のマスクが残っていても採点しない（--saved のときも同じ）
+        row["状態"], row["メモ"] = "未評価", "クリック位置がない"
+        return row, None
     try:
         mask = load_mask(method, path)
     except FileNotFoundError:
-        memo = "クリック位置がない" if method in NEEDS_POINTS else "マスクが保存されていない"
-        row["状態"], row["メモ"] = "未評価", memo
-        return row, None
-    if times is not None and path.name not in times:
-        # 今回は切り抜いていない（クリック位置がない）のに、前の結果が残っている
-        row["状態"], row["メモ"] = "未評価", "クリック位置がない"
+        row["状態"], row["メモ"] = "未評価", "マスクが保存されていない"
         return row, None
     row["状態"] = "採点"
     row["IoU"] = round(iou(mask, gt), 4)
@@ -246,7 +245,7 @@ def main():
         tiles = [tile(image, path.stem), tile(gt if gt is not None else np.zeros(image.shape[:2], np.uint8),
                                               "answer" if gt is not None else "no answer")]
         for method in methods:
-            row, mask = score(method, path, gt, all_times[method])
+            row, mask = score(method, path, gt, all_times[method], points)
             rows.append(row)
             if mask is None:
                 tiles.append(tile(np.full(image.shape, 200, np.uint8), f"{method}: -"))
