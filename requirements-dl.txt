@@ -4,7 +4,7 @@
 -r requirements.txt
 
 # B：rembg（②の担当がバージョンと一緒に書き足す）
-# rembg
+rembg[cpu]==2.0.92
 
 # C1：SAM2.1 Hiera Tiny（Meta 公式 SDK。CPU 版での検証値）
 torch==2.7.1
