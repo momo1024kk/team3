@@ -19,7 +19,7 @@ from segment.postprocess import ROOT, check_mask, save_mask
 # 使うときに初めて読み込むので、rembg や torch を入れていない人でも classic は動く。
 METHODS = {
     "classic": "segment.classic:mask_classic",
-    # "rembg": "segment.rembg_mask:mask_rembg",
+    "rembg": "segment.rembg_mask:mask_rembg",
     # "sam2": "segment.sam_mask:mask_sam2",
 }
 
