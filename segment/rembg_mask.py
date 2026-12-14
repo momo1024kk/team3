@@ -1,11 +1,26 @@
-"""B：rembg による背景除去（領域分割）。
+"""B：rembgによる背景除去（領域分割）。
 
-比較用の共通仕様:
-    mask_rembg(path) -> numpy.ndarray (H, W), dtype=uint8, values={0, 255}
-    前景（物）=255、背景=0。元画像と必ず同じ縦横サイズ。
+使用モデル:
+    isnet-general-use
 
-注意: 比較の公平性のため、穴埋め・最大領域抽出・平滑化などの後処理はしない。
-      rembg が返す濃淡マスクを共通関数 to_binary() で二値化するのみ。
+使用ライブラリ:
+    rembg[cpu]==2.0.92
+
+出力仕様:
+    mask_rembg(path) -> numpy.ndarray
+    元画像と同じ縦横サイズ
+    データ型: uint8
+    対象物: 255（白）
+    背景: 0（黒）
+
+処理内容:
+    rembgによって濃淡マスクを取得し、
+    共通関数to_binary()で二値化する。
+
+注意:
+    比較条件を統一するため、
+    穴埋め・最大領域抽出などの
+    独自の後処理は行わない。
 """
 
 from functools import lru_cache
