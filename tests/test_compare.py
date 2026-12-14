@@ -126,5 +126,23 @@ class MainTests(unittest.TestCase):
             self.assertEqual(row["IoU"], "")
 
 
+    def test_method_that_cannot_be_imported_is_not_scored(self):
+        # ライブラリがなくて、方法のファイル自体を読み込めない場合も「未評価」にする
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(compare, "METHODS", {"broken": "x:y"}),
+            patch.object(compare, "load_method", side_effect=ImportError("No module named 'PIL'")),
+            patch.object(postprocess, "MASK_DIR", Path(folder) / "masks"),
+            patch.object(compare, "OUT_DIR", Path(folder) / "compare"),
+            patch.object(sys, "argv", ["segment.compare", "broken"]),
+            redirect_stdout(StringIO()),
+        ):
+            compare.main()
+            with (Path(folder) / "compare" / "results.csv").open(encoding="utf-8-sig") as f:
+                rows = list(csv.DictReader(f))
+        self.assertTrue(rows)
+        self.assertTrue(all(r["状態"] == "未評価" for r in rows))
+
+
 if __name__ == "__main__":
     unittest.main()

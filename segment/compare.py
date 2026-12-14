@@ -73,7 +73,12 @@ def make_masks(method, files, points):
     """1つの方法で画像を切り抜いて保存し、{画像の名前: かかった秒数 or エラーの文} を返す。
 
     1枚目から動かない（準備ができていない）ときは、文字列 "準備できていない" を返す。"""
-    make_mask = load_method(method)
+    try:
+        make_mask = load_method(method)
+    except ImportError as error:
+        # ファイルを読み込む時点で、必要なライブラリがない（準備ができていない）
+        print(f"  {method} は準備ができていないので飛ばします：{error}")
+        return "準備できていない"
     times = {}
     for path in files:
         if method in NEEDS_POINTS and not points.get(path.name):
