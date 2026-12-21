@@ -5,7 +5,7 @@
 しそうなので、ほかの出し方（案B〜E）を試すために作った。まだ班で決まった方法ではない。
 
 どの案も plan_〇(mask) -> {ラベル: [(x, y), ...]} の形で、座標は int。
-mask は約束の形（物=255・背景=0、uint8、白黒1チャンネル）。物がないときは全部空のリストを返す。
+mask は約束の形（物=255・背景=0、uint8、白黒1チャンネル）。物がないときは空の辞書 {} を返す。
 
   案A：今のまま。一番大きい物の輪郭を、今の検出にそのまま通す
   案B：物にぴったり合う四角の9点（角4つ・辺の真ん中4つ・真ん中1つ）
@@ -136,6 +136,29 @@ def plan_a(mask):
     if not objects:
         return _empty()
     return _to_int(_detect_all(objects[0]))
+
+
+def points_from_mask(mask):
+    """アプリ用。マスクからスナップ用の点を {ラベル: [(x, y), ...]} で返す。
+
+    座標は左上を原点とする整数で、右が x、下が y。案Aと同じく、一番大きい
+    物の外側の輪郭だけを使う。対象がなければ {}、入力の形式が違えば ValueError。
+    """
+    # ここではマスクだけを受け取る。元画像と縦横が合うかは呼び出し側で確認する。
+    if not isinstance(mask, np.ndarray):
+        raise ValueError("マスクは NumPy の配列で渡してください")
+    if mask.dtype != np.uint8:
+        raise ValueError("マスクの型は uint8 にしてください")
+    if mask.ndim != 2:
+        raise ValueError("マスクは (高さ, 幅) の2次元配列にしてください")
+    if mask.size == 0:
+        raise ValueError("マスクの高さと幅はどちらも1以上にしてください")
+    # MaskedArray で隠れた値も、OpenCV が読み取る画素として確かめる。
+    pixels = np.asarray(mask)
+    if np.any((pixels != 0) & (pixels != 255)):
+        raise ValueError("マスクには背景の 0 と物の 255 だけを使ってください")
+
+    return plan_a(mask)
 
 
 def plan_b(mask):
