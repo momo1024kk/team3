@@ -181,6 +181,54 @@ CSS や JavaScript も `app/static/` に置きます。PR #4 のように
   拡張指定時のみ `find_contours_with_hierarchy()` を追加で使います。
 - くぼみ検出は実装済みです。穴に対する意味付けは今後の検証対象です。
 
+## 切り抜き（「切り抜く」ボタン用）
+
+`POST /api/cutout` に画像を送ると、rembg で物を切り抜き、**マスク**と**スナップに使う点**を返します。
+切り抜き方は班で決めた案1（rembg だけ）です（`docs/mask-contract.md` の 8.）。
+
+rembg を使うので、先に入れておきます。入っていなくても、ほかの API と画面は今までどおり動きます。
+
+```bat
+pip install -r requirements.txt "rembg[cpu]==2.0.92"
+```
+
+| 項目 | 内容 |
+| --- | --- |
+| 送り方 | `multipart/form-data`。画像は `file`、切り抜き方は `method`（省略すると `rembg`。今は `rembg` だけ） |
+| 戻り値 | `width`、`height`、`method`、`mask`、`points` |
+| `mask` | マスクの PNG を Base64 の文字にしたもの。元の画像と同じ大きさで、物=白（255）・背景=黒（0） |
+| `points` | `/api/detect` と同じ6つのラベル。今は、マスクを今の検出にそのまま通した点（`segment/points.py` の案A） |
+| 時間 | 初めての1枚は、rembg のモデルの準備で数秒〜数十秒かかる。2枚目からは1枚1秒ほど |
+
+| 状態コード | 意味 | 画面ですること |
+| --- | --- | --- |
+| 200 | 切り抜けた | 切り抜いた画像と点を見せて、確定するか聞く |
+| 400 | 画像が読めない、または使えない切り抜き方 | `detail` を見せる |
+| 503 | rembg が入っていない、または準備に失敗した | 今までどおり外枠でスナップする |
+
+画面側の JavaScript から送る例です。
+
+```javascript
+async function cutout(file) {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("method", "rembg");
+  const response = await fetch("/api/cutout", { method: "POST", body: form });
+  const result = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof result.detail === "string" ? result.detail : "切り抜けませんでした。");
+  }
+  // マスクは <img src="data:image/png;base64,..."> の形でそのまま表示できる
+  result.maskUrl = "data:image/png;base64," + result.mask;
+  return result;
+}
+```
+
+あとで差し替えるところ（`app/server.py`）:
+
+- `make_mask()`：y240197 の `mask_rembg_image()`・`prepare()` ができたら、それを呼ぶ
+- `points_from_mask()`：koma-0704 の `points_from_mask()` ができたら、それを呼ぶ
+
 ## 自動テスト
 
 ```bat
