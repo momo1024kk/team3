@@ -1,9 +1,10 @@
 # DL で切り抜くときだけ使うライブラリ（今のアプリは requirements.txt だけで動く）
 # SAM2 の導入手順は docs/sam2-setup.md を参照（先に使用する環境の PyTorch を入れる）
-# 使う Python のバージョンは班で決めてからそろえる（docs/mask-contract.md の 8.）
+# 使う Python は 3.12 にそろえる（docs/mask-contract.md の 8.）
 -r requirements.txt
 
-# B：rembg（②の担当がバージョンと一緒に書き足す）
+# B：rembg
+# rembg だけ試すとき（SAM2 は入れない）：pip install -r requirements.txt "rembg[cpu]==2.0.92"
 rembg[cpu]==2.0.92
 
 # C1：SAM2.1 Hiera Tiny（Meta 公式 SDK。CPU 版での検証値）
