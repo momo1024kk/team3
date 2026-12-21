@@ -82,6 +82,89 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(len(points.plan_c(mask)["center"]), 1)  # 案C は一番大きい物だけ
 
 
+class PointsFromMaskTests(unittest.TestCase):
+    def check_plan_a(self, mask):
+        """元のマスクを変えず、案Aと同じ点を画像内の整数座標で返す。"""
+        before = mask.copy()
+        result = points.points_from_mask(mask)
+        np.testing.assert_array_equal(mask, before, strict=True)
+        self.assertEqual(result, points.plan_a(before))
+        height, width = mask.shape
+        for pts in result.values():
+            for x, y in pts:
+                self.assertIs(type(x), int)
+                self.assertIs(type(y), int)
+                self.assertTrue(0 <= x < width and 0 <= y < height)
+        return result
+
+    def test_rectangle_uses_only_the_largest_outer_contour(self):
+        # 横長の画像で、(x, y) と配列の [y, x] を取り違えていないかも確かめる。
+        rectangle = np.zeros((100, 230), np.uint8)
+        rectangle[10:71, 30:151] = 255
+        two = rectangle.copy()
+        two[74:95, 180:201] = 255
+        hole = rectangle.copy()
+        hole[20:61, 60:101] = 0
+        noisy = rectangle.copy()
+        noisy[80:90, 180:190] = 255
+
+        for name, mask in [("長方形", rectangle), ("大小2つ", two), ("穴", hole), ("ノイズ", noisy)]:
+            with self.subTest(形=name):
+                result = self.check_plan_a(mask)
+                self.assertEqual(set(result), {"top", "bottom", "left", "right", "vertex", "concavity"})
+                self.assertEqual(result["top"], [(90, 10)])
+                self.assertEqual(result["bottom"], [(90, 70)])
+                self.assertEqual(result["left"], [(30, 40)])
+                self.assertEqual(result["right"], [(150, 40)])
+                self.assertCountEqual(result["vertex"], [(30, 10), (30, 70), (150, 10), (150, 70)])
+                self.assertEqual(result["concavity"], [])
+
+    def test_l_shape_has_a_concavity(self):
+        mask = np.zeros((100, 230), np.uint8)
+        mask[10:71, 30:151] = 255
+        mask[10:41, 80:151] = 0
+        self.assertTrue(self.check_plan_a(mask)["concavity"])
+
+    def test_all_white_reaches_image_edges(self):
+        mask = np.full((101, 231), 255, np.uint8)
+        self.assertEqual(self.check_plan_a(mask)["right"], [(230, 50)])
+
+    def test_background_or_noise_only_gives_no_points(self):
+        empty = np.zeros((100, 230), np.uint8)
+        noise = empty.copy()
+        noise[80:90, 180:190] = 255  # 輪郭の面積は 9×9 で、100 未満
+        self.assertEqual(self.check_plan_a(empty), {})
+        self.assertEqual(self.check_plan_a(noise), {})
+
+    def test_invalid_masks_raise_value_error(self):
+        cases = {
+            "配列でない": None,
+            "リスト": [[0, 255]],
+            "浮動小数": np.zeros((2, 3), np.float32),
+            "16ビット整数": np.zeros((2, 3), np.uint16),
+            "真偽値": np.zeros((2, 3), bool),
+            "0次元": np.array(255, np.uint8),
+            "1次元": np.zeros(3, np.uint8),
+            "3次元で1チャンネル": np.zeros((2, 3, 1), np.uint8),
+            "カラー画像": np.zeros((2, 3, 3), np.uint8),
+            "高さ0": np.zeros((0, 3), np.uint8),
+            "幅0": np.zeros((2, 0), np.uint8),
+            "0と1": np.array([[0, 1]], np.uint8),
+            "中間値が混ざる": np.array([[0, 128, 255]], np.uint8),
+            "中間値を隠した配列": np.ma.masked_equal(np.array([[0, 128, 255]], np.uint8), 128),
+        }
+        for name, mask in cases.items():
+            with self.subTest(入力=name):
+                before = mask.copy() if isinstance(mask, np.ndarray) else None
+                with self.assertRaises(ValueError):
+                    points.points_from_mask(mask)
+                if before is not None:
+                    np.testing.assert_array_equal(mask, before, strict=True)
+
+    def test_points_from_mask_is_not_a_new_plan(self):
+        self.assertNotIn(points.points_from_mask, points.PLANS.values())
+
+
 class MatchTests(unittest.TestCase):
     def test_same_label_within_tolerance(self):
         found = {"top": [(10, 10)], "vertex": [(50, 50), (52, 50)]}
