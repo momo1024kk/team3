@@ -94,11 +94,11 @@ def make_mask(method, path):
 def points_from_mask(mask):
     """マスクから、スナップに使う点を返す（ラベルは /api/detect と同じ）。
 
-    担当：koma-0704 の points_from_mask ができたら、ここを差し替える。
-    当面は今の検出のまま（segment/points.py の案A）。"""
-    from segment.points import plan_a
+    点の出し方は koma-0704 の segment.points.points_from_mask に任せる（当面は案A）。
+    物がないときは {} が返るので、ない種類は空の配列で埋める。"""
+    from segment.points import points_from_mask as find_points
 
-    found = plan_a(mask)
+    found = find_points(mask)
     return {label: [(int(x), int(y)) for x, y in found.get(label, [])] for label in LABELS}
 
 

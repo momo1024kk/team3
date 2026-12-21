@@ -227,7 +227,7 @@ async function cutout(file) {
 あとで差し替えるところ（`app/server.py`）:
 
 - `make_mask()`：y240197 の `mask_rembg_image()`・`prepare()` ができたら、それを呼ぶ
-- `points_from_mask()`：koma-0704 の `points_from_mask()` ができたら、それを呼ぶ
+- `points_from_mask()`：koma-0704 の `segment.points.points_from_mask()` を呼んでいる（#39）。点の出し方を変えるときは、そちらを直す
 
 ## 自動テスト
 
