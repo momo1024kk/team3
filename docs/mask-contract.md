@@ -196,6 +196,7 @@ labelme eval\images --output eval\labels --labels object,hole,click --validatela
 | 決めたこと | 内容 |
 |---|---|
 | 使う Python のバージョン | **3.12**（12/14 に、全員が 3.12 を使っていることを確認して決定）。`python --version` で確かめられる |
+| アプリに入れる切り抜き方 | **rembg だけ**（資料「切り抜き方式の比較とアプリ統合案」の**案1**。12/21 に決定）。SAM2 で物を選び直す機能（同じ資料の案2）は、案1が動いてから余裕があれば足す。OpenCV と振り分ける案（案3・案4）は今回は作らない。あとで SAM2 を足しやすいように、API は切り抜き方の名前を受け取る形にする |
 
 ### まだ決まっていないこと
 
@@ -203,3 +204,6 @@ labelme eval\images --output eval\labels --labels object,hole,click --validatela
 |---|---|
 | 物が複数ある画像の採点 | 案1：全部の物を合わせたマスクで IoU を出す（1. のマスクの形はこちらに合わせている）／案2：物ごとに IoU を出して平均する |
 | 「同じ点」とみなす距離（比較2-1） | 例：図形の対角線の長さの 3% 以内で、同じラベルの点 |
+| 切り抜いた形からの点の出し方 | 写真は上下左右と重心（案C）、ロゴ・イラストはとがった角（案D）。`docs/points-results.md`（#36）を参照 |
+| 新しいラベル `center`（重心）を足すか | 足す場合は `main.py` と `app/static/app.js` の `STYLES` に色も足す |
+| アプリに組み込む作業の担当 | ① API（`/api/cutout`、`app/server.py`）／② 画面（「切り抜く」→ 確認 → 確定 → 取り消し、`app/static/`） |
