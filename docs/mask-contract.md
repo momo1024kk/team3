@@ -200,7 +200,7 @@ labelme eval\images --output eval\labels --labels object,hole,click --validatela
 | アプリに組み込む作業の担当（案1） | ① 画像 → マスク：y240197／② マスク → 点：koma-0704／③ `/api/cutout` と画面：momo1024kk |
 | ① 画像 → マスク（`segment/rembg_mask.py`） | `mask_rembg_image(image)`：OpenCV で読んだ画像の配列を受け取り、1. の形のマスクを返す。`prepare()`：rembg の準備（初回は数十秒かかる）をアプリの起動時に済ませる |
 | ② マスク → 点（`segment/points.py`） | `points_from_mask(mask)`：マスクを受け取り、`{ラベル: [(x, y), ...]}` を返す（座標は int）。**当面は今の検出のまま（`plan_a`）**。写真で点が多すぎるなどの問題が出たら、`docs/points-results.md` の案C・D に変えるかを決める。変えるときはこの関数の中だけを直す |
-| ③ `POST /api/cutout`（`app/server.py`） | 受け取る：画像ファイル（項目名 `file`）と切り抜き方の名前 `method`（今は `rembg` だけ）。返す：`width`・`height`・`method`・`mask`（PNG を Base64 の文字にしたもの）・`points`（`/api/detect` と同じ形）。rembg が入っていないときはエラーを返し、画面は今までどおり外枠でスナップする |
+| ③ `POST /api/cutout`（`app/server.py`） | 受け取る：画像ファイル（項目名 `file`）と切り抜き方の名前 `method`（今は `rembg` だけ）。返す：`width`・`height`・`method`・`mask`（PNG を Base64 の文字にしたもの）・`points`（`/api/detect` と同じ形）。rembg が入っていないときや、準備（初期化）に失敗したときはエラーを返し、画面は今までどおり外枠でスナップする（アプリのほかの機能は今までどおり使える） |
 
 ### まだ決まっていないこと
 
@@ -209,4 +209,5 @@ labelme eval\images --output eval\labels --labels object,hole,click --validatela
 | 物が複数ある画像の採点 | 案1：全部の物を合わせたマスクで IoU を出す（1. のマスクの形はこちらに合わせている）／案2：物ごとに IoU を出して平均する |
 | 「同じ点」とみなす距離（比較2-1） | 例：図形の対角線の長さの 3% 以内で、同じラベルの点 |
 | 切り抜いた形からの点の出し方を変えるか | 当面は今の検出のまま。写真で試して、変えるなら写真は上下左右と重心（案C）、ロゴ・イラストはとがった角（案D）。案C を使うときは、新しいラベル `center`（重心）の色を `main.py` と `app/static/app.js` の `STYLES` に足す |
+| 物が複数切り抜かれたときの扱い | 今の検出（`plan_a`）は一番大きい物からしか点を出さないので、画面に見えている物とスナップの対象が食い違うことがある。案：物が複数残ったら確定を止めて、元の画像のままにする（資料「切り抜き方式の比較とアプリ統合案」の案） |
 | 画像を選んだら自動で切り抜くか、「切り抜く」ボタンにするか | 自動：手間がない（rembg の待ち時間が毎回かかる）／ボタン：押した画像だけ処理し、元の画像のままも選べる |
