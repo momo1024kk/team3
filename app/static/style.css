@@ -227,3 +227,22 @@ body {
 .export-button:hover {
   background: #dce6ff;
 }
+
+/* 切り抜きのボタン（「切り抜く」「この輪郭を使う」「元に戻す」） */
+.tool-button {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid #b8c2d6;
+  border-radius: 6px;
+  background: #ffffff;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tool-button:hover:not(:disabled) {
+  background: #eef3ff;
+}
+.tool-button:disabled {
+  opacity: 0.4;  /* 今は押せないボタンは薄くする */
+  cursor: default;
+}
