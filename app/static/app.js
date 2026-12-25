@@ -758,6 +758,197 @@ container.addEventListener("drop", async (e) => {
 });
 
 // ==============================
+// 切り抜き（rembg）
+// ==============================
+
+// 「切り抜く」ボタン → API（POST /api/cutout）で切り抜く → 背景を消した画像と特徴点を「候補」として見せる。
+// 候補は点線の枠で囲む。候補のあいだも、新しい特徴点でスナップを試せる。
+// 「この輪郭を使う」で確定（枠を消す）。「元に戻す」で、切り抜く前の画像に戻す（位置と大きさは今のまま）。
+// 切り抜いた結果は「画像＋特徴点の印」のグループにして、元の部品と入れ替える。
+// 元の部品は消さずに覚えておくので、確定したあとでも元に戻せる。
+const cutoutTools = document.getElementById("cutout-tools");
+const cutoutButton = document.getElementById("cutout");
+const cutoutAcceptButton = document.getElementById("cutout-accept");
+const cutoutUndoButton = document.getElementById("cutout-undo");
+
+// 切り抜いたグループ → 切り抜く前の部品（「元に戻す」で使う）
+const beforeCutout = new WeakMap();
+// 切り抜きを頼んでいる最中の部品 → 頼んだときの番号。
+// 返事が来たときに番号が違えば、古い返事として捨てる
+const cutoutRequests = new WeakMap();
+let cutoutRequestCount = 0;
+
+// 今選んでいる部品（1つだけ選んでいるとき）。何も選んでいないときは null
+function selectedNode() {
+  const nodes = transformer.nodes();
+  return nodes.length === 1 ? nodes[0] : null;
+}
+
+// ボタンを押せるかどうかを、選んでいる部品に合わせる
+function updateCutoutTools() {
+  const node = selectedNode();
+  const isCutout = !!node && beforeCutout.has(node);              // 切り抜いた結果
+  const canCut = !!node && !isCutout && !!selectedPicture();      // 切り抜ける画像
+  cutoutTools.disabled = !canCut && !isCutout;
+  cutoutButton.disabled = !canCut || cutoutRequests.has(node);    // 切り抜き中は押せない
+  cutoutAcceptButton.disabled = !(isCutout && node.getAttr("cutoutPending"));
+  cutoutUndoButton.disabled = !isCutout;
+}
+
+// 画像のデータ（blob）を API に送って、切り抜いた結果を受け取る。
+// 戻り値：{ width, height, method, mask: "PNG を Base64 にした文字", points: {...} }（docs/api.md）
+async function requestCutout(blob) {
+  const form = new FormData();
+  form.append("file", blob, "upload.png");
+  form.append("method", "rembg");
+  const response = await fetch("/api/cutout", { method: "POST", body: form });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(typeof result?.detail === "string" ? result.detail : "切り抜きに失敗しました");
+  }
+  if (!isValidResult(result) || typeof result.mask !== "string") {
+    throw new Error("API の返事の形が正しくありません");
+  }
+  return result;
+}
+
+// 元の画像から、マスクで白い部分（物）だけを残した画像（canvas）を作る。黒い部分（背景）は透明にする
+async function makeCutoutImage(img, result) {
+  const mask = await loadImage("data:image/png;base64," + result.mask);
+  const { width, height } = result;  // マスクの大きさ（API に送った画像の大きさ）
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, width, height);
+  const picture = ctx.getImageData(0, 0, width, height);
+
+  // マスクも同じ大きさの canvas に描いて、ピクセルを読めるようにする
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = width;
+  maskCanvas.height = height;
+  const maskCtx = maskCanvas.getContext("2d");
+  maskCtx.drawImage(mask, 0, 0, width, height);
+  const maskPixels = maskCtx.getImageData(0, 0, width, height).data;
+
+  // マスクが黒（背景）のところを透明にする。[R, G, B, 透明度, ...] の並びなので 4 つずつ進む
+  for (let i = 0; i < picture.data.length; i += 4) {
+    if (maskPixels[i] < 128) picture.data[i + 3] = 0;
+  }
+  ctx.putImageData(picture, 0, 0);
+  return canvas;
+}
+
+// 切り抜いた結果を「画像＋点線の枠＋特徴点の印」のグループにする。
+// 大きさは、元の画像を置いていた大きさ（拡大・縮小する前）と同じにする
+function makeCutoutGroup(picture, image, result) {
+  const width = picture.width();
+  const height = picture.height();
+  // API の座標を、置いた大きさに直すために覚えておく（追加した画像と同じやり方）
+  result.displayWidth = width;
+  result.displayHeight = height;
+
+  const group = new Konva.Group({ draggable: true, name: "item image" });
+  group.add(new Konva.Image({ image: image, width: width, height: height }));
+  // 候補のあいだだけ出す点線の枠。拡大・縮小しても線の太さは変わらない
+  group.add(new Konva.Rect({
+    width: width, height: height, stroke: GUIDE_COLOR, strokeWidth: 1, dash: [6, 4],
+    strokeScaleEnabled: false, listening: false, name: "pending-frame",
+  }));
+  group.add(makeMarkers(result));
+  group.setAttr("points", result);         // スナップに使う特徴点
+  group.setAttr("cutoutPending", true);    // まだ確定していない（候補）
+  group.on("transform", () => keepMarkerSize(group));
+  makeMovable(group);
+  return group;
+}
+
+// スライドの上の部品 oldNode を newNode と入れ替える。
+// 位置・拡大率・重なりの順番は oldNode のまま。oldNode は消さずにスライドから外すだけ
+function swapNode(oldNode, newNode) {
+  newNode.position(oldNode.position());
+  newNode.scale(oldNode.scale());
+  const wasSelected = transformer.nodes().includes(oldNode);
+  const index = oldNode.zIndex();
+  layer.add(newNode);
+  newNode.zIndex(index);  // 元の部品と同じ重なりの順番にする
+  oldNode.remove();
+  // 拡大・縮小してある部品でも、特徴点の印は同じ大きさで見えるようにする
+  if (newNode.findOne && newNode.findOne(".markers")) keepMarkerSize(newNode);
+  transformer.moveToTop();
+  // 元の部品を選んでいたときだけ、新しい部品を選ぶ（使う人がほかを選んでいたら、そのままにする）
+  if (wasSelected) select(newNode);
+  else updateCutoutTools();
+}
+
+// 「切り抜く」：選んでいる画像を API に送り、返ってきたら候補と入れ替える
+cutoutButton.addEventListener("click", async () => {
+  const node = selectedNode();
+  const picture = selectedPicture();
+  if (!node || !picture || beforeCutout.has(node) || cutoutRequests.has(node)) return;
+  const original = originalImages.get(picture);  // 「背景を透明に」をしていても、元の画像を送る
+
+  const id = ++cutoutRequestCount;
+  cutoutRequests.set(node, id);
+  updateCutoutTools();
+  notify("切り抜き中です…（初めての1枚は時間がかかります。そのあいだも画像は動かせます）");
+
+  let result, image;
+  try {
+    // 透明な部分がある画像も、白い背景の上に描いてから送る（特徴点の検出と同じ）
+    const white = drawOnWhite(original, DETECT_MAX_SIZE);
+    const blob = await new Promise((resolve) => white.toBlob(resolve, "image/png"));
+    result = await requestCutout(blob);
+    image = await makeCutoutImage(original, result);
+  } catch (error) {
+    if (cutoutRequests.get(node) === id) {
+      cutoutRequests.delete(node);
+      updateCutoutTools();
+      notify("切り抜けなかったので、今までどおりの点でスナップします（" + error.message + "）");
+    }
+    return;
+  }
+
+  // 古い返事なら捨てる
+  if (cutoutRequests.get(node) !== id) return;
+  cutoutRequests.delete(node);
+  // 待っているあいだに画像が消されていたら、何もしない
+  if (!node.getLayer()) return;
+  if (Object.values(result.points).flat().length === 0) {
+    updateCutoutTools();
+    notify("物が見つからなかったので、画像はそのままにします");
+    return;
+  }
+
+  // 返事を待つあいだに動かしたり大きさを変えたりしていても、今の位置と大きさで入れ替える
+  const group = makeCutoutGroup(picture, image, result);
+  beforeCutout.set(group, node);
+  swapNode(node, group);
+  notify("切り抜きました。点線の枠の中を確かめて、よければ「この輪郭を使う」を押してください");
+});
+
+// 「この輪郭を使う」：候補を確定する（点線の枠を消す）
+cutoutAcceptButton.addEventListener("click", () => {
+  const node = selectedNode();
+  if (!node || !node.getAttr("cutoutPending")) return;
+  node.setAttr("cutoutPending", false);
+  const frame = node.findOne(".pending-frame");
+  if (frame) frame.destroy();
+  updateCutoutTools();
+  notify("切り抜いた形の特徴点にスナップします");
+});
+
+// 「元に戻す」：切り抜く前の画像に戻す（今の位置と大きさのまま）
+cutoutUndoButton.addEventListener("click", () => {
+  const node = selectedNode();
+  if (!node || !beforeCutout.has(node)) return;
+  swapNode(node, beforeCutout.get(node));
+  node.destroy();
+  notify("切り抜く前の画像に戻しました");
+});
+
+// ==============================
 // 図形を追加するボタン
 // ==============================
 
@@ -821,6 +1012,7 @@ function setSelection(nodes) {
   selectionVersion++;
   updateTextTools();   // テキストを選んだら、文字の設定欄を使えるようにする
   updateImageTools();  // 画像を選んだら、「背景を透明に」を使えるようにする
+  updateCutoutTools(); // 画像を選んだら、「切り抜く」などを使えるようにする
 }
 
 function select(node) {
@@ -1003,10 +1195,10 @@ const EXPORT_WIDTH = 1920;
 
 document.getElementById("export-png").addEventListener("click", () => {
   // 1. 保存する画像に写したくない「編集用の表示」を、いったん隠す
-  //    （選択の枠・特徴点の印・ガイド線）
+  //    （選択の枠・特徴点の印・切り抜きの候補の点線の枠・ガイド線）
   const selected = transformer.nodes();
   transformer.nodes([]);
-  const markers = layer.find(".markers");
+  const markers = layer.find(".markers, .pending-frame");
   const wasVisible = markers.map((m) => m.visible());
   markers.forEach((m) => m.visible(false));
   guideLayer.destroyChildren();
