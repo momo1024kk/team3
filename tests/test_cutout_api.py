@@ -99,10 +99,26 @@ class CutoutApiTests(unittest.TestCase):
         self.assertIn("切り抜きの準備ができていません", response.json()["detail"])
 
     def test_missing_rembg_becomes_unavailable(self):
-        # rembg の読み込みで失敗したら、make_mask は CutoutUnavailable にする
-        with patch("segment.rembg_mask.mask_rembg", side_effect=RuntimeError("rembg がない")):
-            with self.assertRaises(server.CutoutUnavailable):
-                server.make_mask("rembg", ROOT / "images" / "star.png")
+        # rembg の準備でどんな失敗が起きても、make_mask は CutoutUnavailable にする
+        errors = (
+            ImportError("No module named 'rembg'"),
+            RuntimeError("rembg がない"),
+            ConnectionError("モデルをダウンロードできない"),  # モデルのダウンロード失敗
+            OSError("モデルのファイルが壊れている"),
+            ValueError("思わぬエラー"),
+        )
+        for error in errors:
+            with self.subTest(error=type(error).__name__):
+                with patch("segment.rembg_mask.mask_rembg", side_effect=error):
+                    with self.assertRaises(server.CutoutUnavailable):
+                        server.make_mask("rembg", ROOT / "images" / "star.png")
+
+    def test_model_download_failure_returns_503(self):
+        # API を通しても、モデルのダウンロード失敗は 500 ではなく 503 になる
+        with patch("segment.rembg_mask.mask_rembg", side_effect=ConnectionError("つながらない")):
+            response = self.post_image(np.zeros((50, 50, 3), np.uint8))
+        self.assertEqual(response.status_code, 503, response.text)
+        self.assertIn("ConnectionError", response.json()["detail"])
 
     def test_wrong_mask_size(self):
         small = lambda method, path: np.zeros((10, 10), np.uint8)
