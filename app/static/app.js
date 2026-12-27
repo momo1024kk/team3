@@ -874,6 +874,10 @@ function swapNode(oldNode, newNode) {
   layer.add(newNode);
   newNode.zIndex(index);  // 元の部品と同じ重なりの順番にする
   oldNode.remove();
+  // 外しているあいだに「特徴点を表示」が切り替えられていても、今のチェックに合わせる
+  if (newNode.find) {
+    for (const markers of newNode.find(".markers")) markers.visible(showMarkers.checked);
+  }
   // 拡大・縮小してある部品でも、特徴点の印は同じ大きさで見えるようにする
   if (newNode.findOne && newNode.findOne(".markers")) keepMarkerSize(newNode);
   transformer.moveToTop();
