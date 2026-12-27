@@ -85,9 +85,10 @@ def make_mask(method, path):
             from segment.rembg_mask import mask_rembg
             with _cutout_lock:
                 return mask_rembg(path)
-        except (ImportError, RuntimeError) as error:
-            # rembg が入っていない、モデルの準備に失敗した
-            raise CutoutUnavailable(str(error)) from error
+        except Exception as error:
+            # rembg が入っていない、モデルのダウンロードや準備に失敗した など。
+            # どんな失敗でも「今は切り抜きが使えない」として 503 にし、画面は外枠でスナップに戻す
+            raise CutoutUnavailable(f"{type(error).__name__}: {error}") from error
     raise ValueError(method)
 
 
