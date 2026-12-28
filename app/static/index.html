@@ -46,6 +46,13 @@
         背景を透明に
       </label>
     </fieldset>
+    <!-- 切り抜き（rembg）。画像を選んでいるときだけ使える。
+         「切り抜く」で背景を消した候補を出し、「この輪郭を使う」で確定、「元に戻す」で切り抜く前の画像に戻す -->
+    <fieldset id="cutout-tools" class="text-tools cutout-tools" disabled>
+      <button id="cutout" class="tool-button" title="写っている物を切り抜いて、物の形の特徴点にスナップするようにします（初めての1枚は時間がかかります）">切り抜く</button>
+      <button id="cutout-accept" class="tool-button" title="切り抜いた形と特徴点を使います">この輪郭を使う</button>
+      <button id="cutout-undo" class="tool-button" title="切り抜く前の画像に戻します（位置と大きさはそのまま）">元に戻す</button>
+    </fieldset>
     <!-- 特徴点の印を表示するかどうか -->
     <label class="toggle">
       <input type="checkbox" id="show-markers" checked>
