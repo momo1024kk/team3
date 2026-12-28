@@ -320,9 +320,12 @@ function startEditing(text) {
   // ウィンドウの大きさが変わるとスライドの拡大率が変わるので、そのたびに合わせ直す
   function place() {
     const scale = stage.scaleX() * text.scaleX();  // 画面上での文字の拡大率
-    const box = text.getClientRect();              // 画面上でのテキストの位置
-    area.style.left = box.x + "px";
-    area.style.top = box.y + "px";
+    const corner = text.getAbsolutePosition();     // 画面上でのテキストの左上の角
+    area.style.left = corner.x + "px";
+    area.style.top = corner.y + "px";
+    // 回したテキストは、入力欄も左上の角を中心に同じだけ回す
+    area.style.transformOrigin = "top left";
+    area.style.transform = "rotate(" + text.getAbsoluteRotation() + "deg)";
     area.style.fontSize = text.fontSize() * scale + "px";
     // 打った文字の量に合わせて、入力欄の大きさを広げる
     area.style.width = "0px";
@@ -865,10 +868,11 @@ function makeCutoutGroup(picture, image, result) {
 }
 
 // スライドの上の部品 oldNode を newNode と入れ替える。
-// 位置・拡大率・重なりの順番は oldNode のまま。oldNode は消さずにスライドから外すだけ
+// 位置・拡大率・回転・重なりの順番は oldNode のまま。oldNode は消さずにスライドから外すだけ
 function swapNode(oldNode, newNode) {
   newNode.position(oldNode.position());
   newNode.scale(oldNode.scale());
+  newNode.rotation(oldNode.rotation());
   const wasSelected = transformer.nodes().includes(oldNode);
   const index = oldNode.zIndex();
   layer.add(newNode);
@@ -992,7 +996,10 @@ showMarkers.addEventListener("change", () => {
 
 // 選択した図形のまわりに出る枠。四隅のつまみで大きさを変えられる
 const transformer = new Konva.Transformer({
-  rotateEnabled: false,  // 回転は、スナップの対応が終わってから
+  // 枠の上の丸いつまみで回せる。0°・45°・90° … の近く（5° 以内）では、その角度でぴたっと止まる
+  rotateEnabled: true,
+  rotationSnaps: [0, 45, 90, 135, 180, 225, 270, 315],
+  rotationSnapTolerance: 5,
   keepRatio: true,       // 縦横の比率を保つ
   enabledAnchors: ["top-left", "top-right", "bottom-left", "bottom-right"],
   // 小さくしすぎないようにする（スライドの座標で 20 未満には縮めない）。
@@ -1060,12 +1067,15 @@ window.addEventListener("keydown", (e) => {
 });
 
 // 図形を拡大・縮小すると、中の印や文字まで一緒に大きくなってしまう。
-// 印1つ1つを逆向きに縮めて、見た目の大きさを保つ
+// 印1つ1つを逆向きに縮めて、見た目の大きさを保つ。
+// 回したときも、印の文字（T・V など）が傾かないように、逆向きに回して水平に保つ。
+// （印の場所は図形と一緒に回る。T・B・L・R は、回す前の向きでの上下左右のまま）
 function keepMarkerSize(group) {
   const markers = group.findOne(".markers");
   for (const mark of markers.getChildren()) {
     mark.scaleX(1 / group.scaleX());
     mark.scaleY(1 / group.scaleY());
+    mark.rotation(-group.rotation());
   }
 }
 
