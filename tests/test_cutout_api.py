@@ -20,10 +20,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LABELS = {"top", "bottom", "left", "right", "vertex", "concavity"}
 
 
-def square_mask(path):
+def square_mask(image):
     """仮の切り抜き：画像の真ん中に白い四角があるマスクを返す。"""
-    img = cv2.imread(str(path))
-    mask = np.zeros(img.shape[:2], np.uint8)
+    mask = np.zeros(image.shape[:2], np.uint8)
     h, w = mask.shape
     mask[h // 4:h * 3 // 4, w // 4:w * 3 // 4] = 255
     return mask
@@ -47,7 +46,7 @@ class CutoutApiTests(unittest.TestCase):
         )
 
     def test_returns_mask_and_points(self):
-        with patch.object(server, "make_mask", side_effect=lambda method, path: square_mask(path)):
+        with patch.object(server, "make_mask", side_effect=lambda method, image: square_mask(image)):
             response = self.post_image(np.full((200, 300, 3), 128, np.uint8))
         self.assertEqual(response.status_code, 200, response.text)
         result = response.json()
@@ -70,7 +69,7 @@ class CutoutApiTests(unittest.TestCase):
 
     def test_empty_mask_returns_empty_points(self):
         # 物が見つからない（全部 0 のマスク）ときは、点は全部空
-        blank = lambda method, path: np.zeros((100, 100), np.uint8)
+        blank = lambda method, image: np.zeros((100, 100), np.uint8)
         with patch.object(server, "make_mask", side_effect=blank):
             response = self.post_image(np.zeros((100, 100, 3), np.uint8))
         self.assertEqual(response.status_code, 200, response.text)
@@ -91,7 +90,7 @@ class CutoutApiTests(unittest.TestCase):
 
     def test_rembg_not_ready(self):
         # rembg が入っていない・準備に失敗したときは 503。画面は外枠でスナップに戻る
-        def not_ready(method, path):
+        def not_ready(method, image):
             raise server.CutoutUnavailable("rembg がインストールされていません")
         with patch.object(server, "make_mask", side_effect=not_ready):
             response = self.post_image(np.zeros((50, 50, 3), np.uint8))
@@ -106,22 +105,30 @@ class CutoutApiTests(unittest.TestCase):
             ConnectionError("モデルをダウンロードできない"),  # モデルのダウンロード失敗
             OSError("モデルのファイルが壊れている"),
             ValueError("思わぬエラー"),
+            SystemExit(1),  # rembg は部品が足りないとアプリごと止めようとする
         )
         for error in errors:
             with self.subTest(error=type(error).__name__):
-                with patch("segment.rembg_mask.mask_rembg", side_effect=error):
+                with patch("segment.rembg_mask.mask_rembg_image", side_effect=error):
                     with self.assertRaises(server.CutoutUnavailable):
-                        server.make_mask("rembg", ROOT / "images" / "star.png")
+                        server.make_mask("rembg", cv2.imread(str(ROOT / "images" / "star.png")))
 
     def test_model_download_failure_returns_503(self):
         # API を通しても、モデルのダウンロード失敗は 500 ではなく 503 になる
-        with patch("segment.rembg_mask.mask_rembg", side_effect=ConnectionError("つながらない")):
+        with patch("segment.rembg_mask.mask_rembg_image", side_effect=ConnectionError("つながらない")):
             response = self.post_image(np.zeros((50, 50, 3), np.uint8))
         self.assertEqual(response.status_code, 503, response.text)
         self.assertIn("ConnectionError", response.json()["detail"])
 
+    def test_prepare_failure_does_not_stop_app(self):
+        # 起動時の準備に失敗しても、例外を外に出さない（アプリは止まらない）
+        for error in (RuntimeError("rembg がない"), SystemExit(1)):
+            with self.subTest(error=type(error).__name__):
+                with patch("segment.rembg_mask.prepare", side_effect=error):
+                    server.prepare_cutout()
+
     def test_wrong_mask_size(self):
-        small = lambda method, path: np.zeros((10, 10), np.uint8)
+        small = lambda method, image: np.zeros((10, 10), np.uint8)
         with patch.object(server, "make_mask", side_effect=small):
             response = self.post_image(np.zeros((50, 50, 3), np.uint8))
         self.assertEqual(response.status_code, 500, response.text)
