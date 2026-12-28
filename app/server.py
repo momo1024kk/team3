@@ -5,6 +5,7 @@ team3 フォルダで起動: uvicorn app.server:app --reload
 """
 import base64
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
@@ -76,20 +77,45 @@ class CutoutUnavailable(Exception):
     """切り抜きの方法が使えない（ライブラリが入っていない、準備に失敗した など）。"""
 
 
-def make_mask(method, path):
-    """画像ファイルを method で切り抜き、マスク（物=255・背景=0）を返す。
+def make_mask(method, image):
+    """画像（cv2.imread で読んだ BGR の配列）を method で切り抜き、マスク（物=255・背景=0）を返す。
 
-    担当：y240197 の関数（mask_rembg_image・prepare）ができたら、ここを差し替える。"""
+    切り抜きは y240197 の segment.rembg_mask.mask_rembg_image に任せる。"""
     if method == "rembg":
         try:
-            from segment.rembg_mask import mask_rembg
+            from segment.rembg_mask import mask_rembg_image
             with _cutout_lock:
-                return mask_rembg(path)
-        except Exception as error:
+                return mask_rembg_image(image)
+        except (Exception, SystemExit) as error:
             # rembg が入っていない、モデルのダウンロードや準備に失敗した など。
+            # rembg は部品が足りないと SystemExit でアプリごと止めようとするので、それも受け止める。
             # どんな失敗でも「今は切り抜きが使えない」として 503 にし、画面は外枠でスナップに戻す
             raise CutoutUnavailable(f"{type(error).__name__}: {error}") from error
     raise ValueError(method)
+
+
+def prepare_cutout():
+    """rembg の準備（モデルの読み込み・初めてならダウンロード）を先に済ませる。
+
+    アプリの起動時に、裏で1回だけ動かす。こうしておくと、初めての「切り抜く」でも待たずに済む。
+    失敗してもアプリは止めない（「切り抜く」を押したときに 503 になり、外枠でスナップする）。"""
+    try:
+        from segment.rembg_mask import prepare
+        with _cutout_lock:
+            prepare()
+        print("rembg の準備ができました（「切り抜く」が使えます）")
+    except (Exception, SystemExit) as error:
+        print(f"rembg の準備ができませんでした（「切り抜く」は使えません）: {error}")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """アプリの起動時に rembg の準備を始める。
+
+    準備には時間がかかる（初めてなら約180MBのダウンロード）ので、別の流れ（スレッド）で動かし、
+    そのあいだも画面や /api/detect はすぐ使えるようにする。"""
+    threading.Thread(target=prepare_cutout, daemon=True).start()
+    yield
 
 
 def points_from_mask(mask):
@@ -176,7 +202,7 @@ def _contours_for_shape(binary, primary, primary_points, primary_analysis):
     return result
 
 
-app = FastAPI(title="team3 特徴点検出 API")
+app = FastAPI(title="team3 特徴点検出 API", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -293,7 +319,7 @@ def cutout_image(
                 detail="画像を読み込めません。PNG または JPEG の画像を送ってください。",
             )
         try:
-            mask = make_mask(method, path)
+            mask = make_mask(method, img)
         except CutoutUnavailable as error:
             # 503：今は切り抜きが使えない。画面は今までどおり外枠でスナップする
             raise HTTPException(

@@ -198,7 +198,7 @@ pip install -r requirements.txt "rembg[cpu]==2.0.92"
 | 戻り値 | `width`、`height`、`method`、`mask`、`points` |
 | `mask` | マスクの PNG を Base64 の文字にしたもの。元の画像と同じ大きさで、物=白（255）・背景=黒（0） |
 | `points` | `/api/detect` と同じ6つのラベル。今は、マスクを今の検出にそのまま通した点（`segment/points.py` の案A） |
-| 時間 | 初めての1枚は、rembg のモデルの準備で数秒〜数十秒かかる。2枚目からは1枚1秒ほど |
+| 時間 | 1枚1秒ほど。rembg の準備（初めてならモデルのダウンロードも）は、アプリの起動時に裏で済ませる。準備が終わる前に押すと、終わるまで待つ |
 
 | 状態コード | 意味 | 画面ですること |
 | --- | --- | --- |
@@ -224,9 +224,9 @@ async function cutout(file) {
 }
 ```
 
-あとで差し替えるところ（`app/server.py`）:
+中で呼んでいる関数（`app/server.py`）:
 
-- `make_mask()`：y240197 の `mask_rembg_image()`・`prepare()` ができたら、それを呼ぶ
+- `make_mask()`：y240197 の `mask_rembg_image()` を呼んでいる（#41）。`prepare()` はアプリの起動時に裏で1回呼ぶ
 - `points_from_mask()`：koma-0704 の `segment.points.points_from_mask()` を呼んでいる（#39）。点の出し方を変えるときは、そちらを直す
 
 ## 自動テスト
