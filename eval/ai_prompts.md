@@ -33,6 +33,21 @@
 | photo_ai_tune（調整用） | Gemini | 下のプロンプト 7 |
 | photo_ai_06（人） | Gemini | 下のプロンプト 8 |
 | photo_ai_07（人） | Gemini | 下のプロンプト 9 |
+| photo_ai_08（人） | RealVisXL V5.0 Lightning | 下のプロンプト 10 |
+| photo_ai_09（人） | RealVisXL V5.0 Lightning | 下のプロンプト 11 |
+| photo_ai_10（人） | RealVisXL V5.0 Lightning | 下のプロンプト 12 |
+
+## ロゴ・図形・イラスト（logo_ai・shape_ai・illust_ai）
+
+| 名前 | 作った AI | プロンプト |
+|---|---|---|
+| logo_ai_01 | ChatGPT | 研究内容を参考に大まかに指示（プロンプトの記録なし）。内容：赤・黄・青・紫・緑の帯が重なり合うロゴ |
+| logo_ai_02 | ChatGPT | 研究内容を参考に大まかに指示（プロンプトの記録なし）。内容：青・オレンジ・黄・赤・水色の帯が組み合わさったロゴ |
+| logo_ai_03 | ChatGPT | 研究内容を参考に大まかに指示（プロンプトの記録なし）。内容：歯車の中に円と葉のような形があるロゴ |
+| shape_ai_01 | ChatGPT | 研究内容を参考に大まかに指示（プロンプトの記録なし）。内容：黒いふちの黄色い星 |
+| shape_ai_02 | ChatGPT | 研究内容を参考に大まかに指示（プロンプトの記録なし）。内容：黒いふちのピンクのハート |
+| illust_ai_01 | ChatGPT | 研究内容を参考に大まかに指示（プロンプトの記録なし）。内容：ピースをする茶色い髪の女の子 |
+| illust_ai_02 | ChatGPT | 研究内容を参考に大まかに指示（プロンプトの記録なし）。内容：ピースをする緑のパーカーの男の子 |
 
 ## プロンプト（ChatGPT・Gemini などにそのまま貼る）
 
@@ -79,6 +94,24 @@ A realistic smartphone photo of one person walking away from the camera along a 
 ### 9. photo_ai_07：カフェで座っている人（横長 4:3）
 ```
 A realistic smartphone photo of one person sitting on a chair at a wooden table inside a cozy cafe, seen from the side and slightly behind, upper body and the chair visible, holding a cup. The cafe background is slightly blurred. Warm indoor light. The person is fully in frame and does not touch the image edges. The face is turned away and not recognizable. No other people, no text, no signs, no logo, no watermark. Landscape orientation, 4:3 aspect ratio.
+```
+
+### 10. photo_ai_08：グレーの壁の前に立つ女性の後ろ姿（縦長）
+作り方：RealVisXL V5.0 Lightning（Hugging Face の SG161222/RealVisXL_V5.0_Lightning）、896x1152、6 ステップ、ガイダンスなし、シード 12。長い辺を 1000px に縮めた。生成後の修正：なし。
+```
+RAW photo, rear view of one adult woman standing and facing the wall, only the back of her head is visible, straight brown shoulder length hair, loose cream knit sweater, wide navy trousers, white sneakers, arms at her sides, plain light gray photo studio, soft light, full body in frame from head to feet with space around
+```
+
+### 11. photo_ai_09：公園の道に立つ男性の後ろ姿（縦長）
+作り方：RealVisXL V5.0 Lightning（Hugging Face の SG161222/RealVisXL_V5.0_Lightning）、896x1152、6 ステップ、ガイダンスなし、シード 1。長い辺を 1000px に縮めた。生成後の修正：靴の模様がブランドのロゴに見えたので、白い無地に塗り直した。
+```
+RAW photo, full body back view of one adult man standing on a path in a sunny green park, seen from directly behind, facing away from the camera, short black hair, navy blue jacket, beige pants, sneakers, one hand on his hip, trees and a wooden bench in the blurred background, whole person in frame from head to feet with space around
+```
+
+### 12. photo_ai_10：白い壁の前に立つ、白いフードをかぶった人の後ろ姿（縦長）
+作り方：RealVisXL V5.0 Lightning（Hugging Face の SG161222/RealVisXL_V5.0_Lightning）、896x1152、6 ステップ、ガイダンスなし、シード 11。長い辺を 1000px に縮めた。生成後の修正：なし。
+```
+RAW photo, rear view of one adult man standing and facing a plain white wall, hood of his white hoodie pulled up over his head, only his back is visible, black trousers, gray sneakers, small gray backpack, arms at his sides, bright white photo studio, soft light, full body in frame from head to feet with space around
 ```
 
 ## 保存のしかた
