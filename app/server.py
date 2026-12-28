@@ -3,13 +3,16 @@
 team3 フォルダで起動: uvicorn app.server:app --reload
 画像を送るテスト画面: http://localhost:8000/docs
 """
+import base64
+import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
 
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -51,6 +54,79 @@ class DetectionResult(BaseModel):
     height: int
     points: FeaturePoints
     contours: list[ContourResult] | None = None
+
+
+class CutoutResult(BaseModel):
+    """切り抜きの結果。マスクと点は、同じ切り抜きから作る。"""
+
+    width: int
+    height: int
+    method: str
+    mask: str = Field(description="マスクの PNG を Base64 の文字にしたもの（物=白 255、背景=黒 0、元の画像と同じ大きさ）")
+    points: FeaturePoints
+
+
+# 切り抜きに使える方法（docs/mask-contract.md の 8.）。今は rembg だけで、SAM2 はあとで足す
+CUTOUT_METHODS = ("rembg",)
+
+# rembg のモデルの準備が、同時に来た2つの依頼で重ならないように、切り抜きは1つずつ行う
+_cutout_lock = threading.Lock()
+
+
+class CutoutUnavailable(Exception):
+    """切り抜きの方法が使えない（ライブラリが入っていない、準備に失敗した など）。"""
+
+
+def make_mask(method, image):
+    """画像（cv2.imread で読んだ BGR の配列）を method で切り抜き、マスク（物=255・背景=0）を返す。
+
+    切り抜きは y240197 の segment.rembg_mask.mask_rembg_image に任せる。"""
+    if method == "rembg":
+        try:
+            from segment.rembg_mask import mask_rembg_image
+            with _cutout_lock:
+                return mask_rembg_image(image)
+        except (Exception, SystemExit) as error:
+            # rembg が入っていない、モデルのダウンロードや準備に失敗した など。
+            # rembg は部品が足りないと SystemExit でアプリごと止めようとするので、それも受け止める。
+            # どんな失敗でも「今は切り抜きが使えない」として 503 にし、画面は外枠でスナップに戻す
+            raise CutoutUnavailable(f"{type(error).__name__}: {error}") from error
+    raise ValueError(method)
+
+
+def prepare_cutout():
+    """rembg の準備（モデルの読み込み・初めてならダウンロード）を先に済ませる。
+
+    アプリの起動時に、裏で1回だけ動かす。こうしておくと、初めての「切り抜く」でも待たずに済む。
+    失敗してもアプリは止めない（「切り抜く」を押したときに 503 になり、外枠でスナップする）。"""
+    try:
+        from segment.rembg_mask import prepare
+        with _cutout_lock:
+            prepare()
+        print("rembg の準備ができました（「切り抜く」が使えます）")
+    except (Exception, SystemExit) as error:
+        print(f"rembg の準備ができませんでした（「切り抜く」は使えません）: {error}")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """アプリの起動時に rembg の準備を始める。
+
+    準備には時間がかかる（初めてなら約180MBのダウンロード）ので、別の流れ（スレッド）で動かし、
+    そのあいだも画面や /api/detect はすぐ使えるようにする。"""
+    threading.Thread(target=prepare_cutout, daemon=True).start()
+    yield
+
+
+def points_from_mask(mask):
+    """マスクから、スナップに使う点を返す（ラベルは /api/detect と同じ）。
+
+    点の出し方は koma-0704 の segment.points.points_from_mask に任せる（当面は案A）。
+    物がないときは {} が返るので、ない種類は空の配列で埋める。"""
+    from segment.points import points_from_mask as find_points
+
+    found = find_points(mask)
+    return {label: [(int(x), int(y)) for x, y in found.get(label, [])] for label in LABELS}
 
 
 def _matches_boundary(a, b):
@@ -126,7 +202,7 @@ def _contours_for_shape(binary, primary, primary_points, primary_analysis):
     return result
 
 
-app = FastAPI(title="team3 特徴点検出 API")
+app = FastAPI(title="team3 特徴点検出 API", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -217,6 +293,53 @@ def detect_image(
             if primary is not None else []
         )
     return result
+
+
+@app.post("/api/cutout", response_model=CutoutResult)
+def cutout_image(
+    file: UploadFile = File(..., description="切り抜きたい物が写った画像"),
+    method: str = Form("rembg", description="切り抜き方の名前（今は rembg だけ）"),
+):
+    """画像1枚を切り抜き、マスクとスナップに使う点を返す（「切り抜く」ボタン用）。"""
+    if method not in CUTOUT_METHODS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"切り抜き方「{method}」は使えません。使えるのは {', '.join(CUTOUT_METHODS)} です。",
+        )
+
+    with TemporaryDirectory(prefix="team3_cutout_") as folder:
+        path = Path(folder) / "upload.png"
+        with path.open("wb") as output:
+            copyfileobj(file.file, output)
+
+        img = cv2.imread(str(path))
+        if img is None:
+            raise HTTPException(
+                status_code=400,
+                detail="画像を読み込めません。PNG または JPEG の画像を送ってください。",
+            )
+        try:
+            mask = make_mask(method, img)
+        except CutoutUnavailable as error:
+            # 503：今は切り抜きが使えない。画面は今までどおり外枠でスナップする
+            raise HTTPException(
+                status_code=503,
+                detail=f"切り抜きの準備ができていません（{error}）。",
+            ) from None
+
+    height, width = img.shape[:2]
+    if mask.shape != (height, width):
+        raise HTTPException(status_code=500, detail="切り抜きの大きさが元の画像と違います。")
+    success, encoded = cv2.imencode(".png", mask)
+    if not success:
+        raise HTTPException(status_code=500, detail="切り抜きを PNG にできませんでした。")
+    return {
+        "width": int(width),
+        "height": int(height),
+        "method": method,
+        "mask": base64.b64encode(encoded.tobytes()).decode("ascii"),
+        "points": points_from_mask(mask),
+    }
 
 
 # index.html は app.js・style.css などを相対パスで読むため、
